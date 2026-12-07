@@ -209,7 +209,7 @@
     </div>
   </main>
 
-  <!-- PANTALLA PRINCIPAL DEL USUARIO -->
+  <!-- PANTALLA PRINCIPAL DEL PANEL -->
   <section id="view-dashboard" class="hidden section-pad fade-in">
     <div class="container">
       <div class="welcome-banner">
@@ -240,15 +240,20 @@
           <div class="progress-fill" id="dash-points-bar" style="width: 0%;"></div>
         </div>
         <div class="quick-summary-strip">
-          <span>Tickets sumados: <strong id="dash-tickets-count">0</strong></span>
-          <span>Canjes realizados: <strong id="dash-redeems-count">0</strong></span>
+          <div class="summary-counters">
+            <span>Tickets registrados: <strong id="dash-tickets-count">0</strong></span>
+            <span>Canjes realizados: <strong id="dash-redeems-count">0</strong></span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-tickets-modal">
+            Ver Tickets (<span id="btn-tickets-badge">0</span>)
+          </button>
         </div>
       </div>
 
       <div class="dashboard-grid">
         <div class="card">
           <h3>Registrar Ticket de Compra</h3>
-          <p class="card-desc">Captura el PDV, producto Nutella, cantidad, folio/fecha y foto del ticket.</p>
+          <p class="card-desc">Captura el PDV, presentación, cantidad, folio/fecha y foto del ticket.</p>
           <form id="ticket-form" novalidate>
             <div class="form-group">
               <label for="ticket-pdv">Punto de Venta (PDV)</label>
@@ -257,12 +262,11 @@
 
             <div class="form-row">
               <div class="form-group">
-                <label for="ticket-product">Producto Nutella</label>
+                <label for="ticket-product">Presentación</label>
                 <select id="ticket-product">
-                  <option value="150">Nutella B-ready / Mini (+150 pts)</option>
-                  <option value="200">Nutella 200g (+200 pts)</option>
-                  <option value="350">Nutella 350g (+350 pts)</option>
-                  <option value="650" selected>Nutella 650g (+650 pts)</option>
+                  <option value="900" selected>Cubeta de 3 kg (+900 pts)</option>
+                  <option value="350">Manga pastelera 1 kg (+350 pts)</option>
+                  <option value="450">Dispensador térmico + Cartucho 1 kg (+450 pts)</option>
                 </select>
               </div>
               <div class="form-group">
@@ -321,6 +325,31 @@
       </div>
     </div>
   </section>
+
+  <!-- VENTANA EMERGENTE (MODAL) DE TICKETS REGISTRADOS -->
+  <div class="modal-backdrop hidden" id="tickets-modal" role="dialog" aria-modal="true" aria-labelledby="tickets-modal-title">
+    <div class="modal-dialog slide-up">
+      <div class="modal-header">
+        <div>
+          <h3 id="tickets-modal-title">Mis Tickets Registrados</h3>
+          <p class="modal-subtitle">Detalle de presentaciones, folios y puntos sumados.</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btn-close-tickets-modal" aria-label="Cerrar ventana">
+          &times;
+        </button>
+      </div>
+
+      <div class="modal-body" id="tickets-modal-list">
+        <p class="empty-modal-msg">Aún no has registrado tickets.</p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-close-tickets-footer">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- CATÁLOGO DE PREMIOS -->
   <section id="view-catalog" class="hidden section-pad fade-in">
