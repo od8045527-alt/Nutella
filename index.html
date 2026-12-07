@@ -1,310 +1,692 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nutella Contigo | Acceso y Plan de Lealtad</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css" />
-</head>
-<body>
+:root {
+  --nutella-red: #E30613;
+  --nutella-red-dark: #B5000A;
+  --nutella-black: #171717;
+  --nutella-brown: #4A2511;
+  --bg-cream: #FDFBF7;
+  --surface: #FFFFFF;
+  --border: #E5E0D8;
+  --text-main: #1C1C1C;
+  --text-muted: #66615A;
+  --radius: 14px;
+  --shadow: 0 12px 32px rgba(23, 23, 23, 0.08);
+}
 
-  <!-- BARRA DE PROGRESO SUPERIOR -->
-  <div class="top-progress-track" aria-hidden="true">
-    <div class="top-progress-bar" id="top-progress-bar"></div>
-  </div>
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
-  <!-- NAVEGACIÓN -->
-  <header class="navbar">
-    <div class="container nav-content">
-      <button type="button" class="brand-logo" id="btn-brand-home">
-        <span class="logo-n">n</span><span class="logo-utella">utella</span>
-        <span class="logo-sub">Contigo</span>
-      </button>
+body {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-cream);
+  color: var(--text-main);
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
 
-      <nav class="nav-actions" id="nav-auth">
-        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-login">Iniciar Sesión</button>
-        <button type="button" class="btn btn-primary btn-sm" id="nav-btn-register">Registrarse</button>
-      </nav>
+.container {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 20px;
+}
 
-      <nav class="nav-actions hidden" id="nav-session">
-        <span class="profile-chip" id="nav-profile-badge">Participante</span>
-        <button type="button" class="btn-link" id="nav-btn-dashboard">Panel</button>
-        <button type="button" class="btn-link" id="nav-btn-catalog">Catálogo</button>
-        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout">Salir</button>
-      </nav>
-    </div>
-  </header>
+.hidden { display: none !important; }
 
-  <!-- PANTALLA PRINCIPAL: INICIO DE SESIÓN / REGISTRO -->
-  <main id="view-auth" class="auth-main fade-in">
-    <div class="container auth-layout">
-      <!-- COLUMNA IZQUIERDA: MARCA Y PROGRESO DE ACCESO -->
-      <section class="auth-brand-panel">
-        <span class="badge">Nutella Contigo • Plan de Lealtad</span>
-        <h1>Tu lealtad tiene <span>grandes recompensas</span></h1>
-        <p>
-          Inicia sesión o regístrate con tu correo y WhatsApp para recibir códigos, acumular puntos por tus compras en PDV y canjear premios.
-        </p>
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
-        <div class="access-progress-card">
-          <div class="access-progress-header">
-            <span id="step-indicator-text">Paso 1 de 2 • Datos de acceso y WhatsApp</span>
-            <strong id="step-percent-text">50%</strong>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="auth-step-progress"></div>
-          </div>
-          <small id="step-helper-text">Completa tu correo, número de WhatsApp y perfil para continuar.</small>
-        </div>
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(18px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 
-        <div class="mini-steps">
-          <div class="mini-step">
-            <strong>1. Correo + WhatsApp</strong>
-            <span>Recibe avisos y códigos de verificación</span>
-          </div>
-          <div class="mini-step">
-            <strong>2. Registra tickets</strong>
-            <span>Sube tu foto desde el QR de tu PDV</span>
-          </div>
-          <div class="mini-step">
-            <strong>3. Sube de nivel</strong>
-            <span>Canjea promocionales, tarjetas o viajes</span>
-          </div>
-        </div>
-      </section>
+.fade-in { animation: fadeIn 0.35s ease forwards; }
+.slide-up { animation: slideUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
-      <!-- COLUMNA DERECHA: TARJETA DE INICIO DE SESIÓN / REGISTRO -->
-      <section class="auth-card slide-up" id="auth-card">
-        <div class="auth-tabs" role="tablist">
-          <button type="button" class="auth-tab active" id="tab-login" role="tab" aria-selected="true">
-            Iniciar Sesión
-          </button>
-          <button type="button" class="auth-tab" id="tab-register" role="tab" aria-selected="false">
-            Registrarse
-          </button>
-        </div>
+.top-progress-track {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: rgba(227, 6, 19, 0.14);
+  z-index: 400;
+}
 
-        <div class="auth-header">
-          <h2 id="auth-heading">Iniciar Sesión</h2>
-          <p id="auth-subheading">Accede con tu correo y número de WhatsApp o elige un proveedor.</p>
-        </div>
+.top-progress-bar {
+  height: 100%;
+  width: 35%;
+  background: linear-gradient(90deg, var(--nutella-red), #FF5A64);
+  transition: width 0.35s ease;
+}
 
-        <!-- SELECTOR DE DOS PERFILES (AJUSTABLE DESPUÉS) -->
-        <div class="form-group">
-          <label>Selecciona tu perfil</label>
-          <div class="profile-switcher" id="profile-switcher">
-            <button type="button" class="profile-option active" data-profile="participante" id="btn-profile-participante">
-              <span class="profile-title">Participante</span>
-              <small>Tickets, puntos y canje</small>
-            </button>
-            <button type="button" class="profile-option" data-profile="operador" id="btn-profile-operador">
-              <span class="profile-title">Operador / Admin</span>
-              <small>Gestión y control de plan</small>
-            </button>
-          </div>
-        </div>
+.navbar {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 200;
+}
 
-        <!-- BOTONES GOOGLE Y APPLE (DISPONIBLES EN LOGIN Y REGISTRO) -->
-        <div class="social-grid">
-          <button type="button" class="btn-social" id="btn-google-auth">
-            <span class="social-icon google-badge">G</span>
-            <span id="google-btn-label">Iniciar con Google</span>
-          </button>
-          <button type="button" class="btn-social" id="btn-apple-auth">
-            <span class="social-icon apple-badge"></span>
-            <span id="apple-btn-label">Iniciar con Apple</span>
-          </button>
-        </div>
+.nav-content {
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 
-        <div class="divider-line">
-          <span>o continúa con correo y WhatsApp</span>
-        </div>
+.brand-logo {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 1.6rem;
+  letter-spacing: -0.5px;
+  display: inline-flex;
+  align-items: baseline;
+  transition: transform 0.2s ease;
+}
 
-        <!-- FORMULARIO CORREO + WHATSAPP + CÓDIGO -->
-        <form id="auth-form" novalidate>
-          <div class="form-group hidden" id="name-group">
-            <label for="input-name">Nombre completo</label>
-            <input type="text" id="input-name" placeholder="Ej. Karina López" />
-          </div>
+.brand-logo:hover { transform: scale(1.02); }
+.logo-n { color: var(--nutella-black); }
+.logo-utella { color: var(--nutella-red); }
+.logo-sub {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--nutella-brown);
+  margin-left: 6px;
+}
 
-          <div class="form-group">
-            <label for="input-email">Correo electrónico</label>
-            <input type="email" id="input-email" placeholder="nombre@correo.com" required />
-          </div>
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 
-          <div class="form-group">
-            <label for="input-whatsapp">Número de WhatsApp (código de país + número)</label>
-            <div class="input-action-row">
-              <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" required />
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-send-wa-code">
-                Enviar código
-              </button>
-            </div>
-            <small class="field-hint" id="wa-code-status">
-              Te enviaremos un código de 6 dígitos por WhatsApp vinculado a tu correo.
-            </small>
-          </div>
+.profile-chip {
+  background: #F4EFE8;
+  color: var(--nutella-brown);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 99px;
+}
 
-          <div class="form-group" id="wa-code-group">
-            <label for="input-wa-code">Código de verificación WhatsApp</label>
-            <input type="text" id="input-wa-code" maxlength="6" inputmode="numeric" placeholder="Ej. 482910" />
-          </div>
+.btn {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
 
-          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-submit-auth">
-            Iniciar Sesión
-          </button>
-        </form>
-      </section>
-    </div>
-  </main>
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
-  <!-- VISTA 2: PANEL PRINCIPAL TRAS INICIAR SESIÓN -->
-  <section id="view-dashboard" class="hidden section-pad fade-in">
-    <div class="container">
-      <div class="welcome-banner">
-        <div>
-          <span class="banner-tag" id="dash-profile-tag">Perfil: Participante</span>
-          <h2 id="dash-greeting">¡Hola!</h2>
-          <p id="dash-contact-info">Correo y WhatsApp verificados</p>
-        </div>
-        <div class="stats-box">
-          <div class="stat">
-            <span>Nivel</span>
-            <strong id="dash-level">Nivel 1</strong>
-          </div>
-          <div class="stat-sep"></div>
-          <div class="stat">
-            <span>Puntos</span>
-            <strong id="dash-points" class="text-red">0</strong>
-          </div>
-        </div>
-      </div>
+.btn-primary {
+  background: var(--nutella-red);
+  color: #FFF;
+  box-shadow: 0 6px 16px rgba(227, 6, 19, 0.22);
+}
 
-      <!-- PROGRESO HACIA SIGUIENTE NIVEL -->
-      <div class="card level-progress-card">
-        <div class="level-progress-top">
-          <strong>Progreso de puntos</strong>
-          <span id="dash-progress-label">0 / 4,000 pts para Nivel 2</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-fill" id="dash-points-bar" style="width: 0%;"></div>
-        </div>
-      </div>
+.btn-primary:hover:not(:disabled) { background: var(--nutella-red-dark); }
 
-      <div class="dashboard-grid">
-        <div class="card">
-          <h3>Registrar Ticket de Compra</h3>
-          <p class="card-desc">Captura el PDV, producto Nutella, cantidad y foto del ticket.</p>
-          <form id="ticket-form">
-            <div class="form-group">
-              <label for="ticket-pdv">Punto de Venta (PDV)</label>
-              <input type="text" id="ticket-pdv" placeholder="Ej. Chedraui, HEB, Casa Ley, Tienda local" required />
-            </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label for="ticket-product">Producto Nutella</label>
-                <select id="ticket-product">
-                  <option value="150">Nutella B-ready / Mini (+150 pts)</option>
-                  <option value="200">Nutella 200g (+200 pts)</option>
-                  <option value="350">Nutella 350g (+350 pts)</option>
-                  <option value="650" selected>Nutella 650g (+650 pts)</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="ticket-qty">Cantidad</label>
-                <input type="number" id="ticket-qty" min="1" max="50" value="1" required />
-              </div>
-            </div>
-            <div class="form-group">
-              <label>Foto del ticket</label>
-              <div class="file-drop" id="ticket-dropzone">
-                <input type="file" id="ticket-file" accept="image/*" hidden required />
-                <span id="ticket-file-label">Toca aquí para tomar o elegir la foto del ticket</span>
-              </div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-block" id="btn-save-ticket">
-              Guardar Ticket y Sumar Puntos
-            </button>
-          </form>
-        </div>
+.btn-secondary {
+  background: var(--nutella-black);
+  color: #FFF;
+  white-space: nowrap;
+}
 
-        <div class="card">
-          <div class="card-header-flex">
-            <h3>Movimientos Recientes</h3>
-            <button type="button" class="btn-link" id="btn-go-catalog">Ver Catálogo &rarr;</button>
-          </div>
-          <ul class="history-list" id="history-list">
-            <li class="empty-item">Sin movimientos registrados todavía.</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
+.btn-secondary:hover:not(:disabled) { background: #2E2E2E; }
 
-  <!-- VISTA 3: CATÁLOGO DE PREMIOS -->
-  <section id="view-catalog" class="hidden section-pad fade-in">
-    <div class="container">
-      <div class="catalog-header">
-        <div>
-          <h2>Catálogo de Premios</h2>
-          <p>Canjea tus puntos según tu nivel y etapa en el plan.</p>
-        </div>
-        <div class="points-pill">
-          Saldo: <strong id="catalog-points">0 pts</strong>
-        </div>
-      </div>
+.btn-outline {
+  background: transparent;
+  border: 1.5px solid var(--nutella-black);
+  color: var(--nutella-black);
+}
 
-      <div class="catalog-grid">
-        <article class="reward-card">
-          <span class="tier-tag tier-1">1 a 3 Meses • Promocionales</span>
-          <h3>Kit Desayuno Nutella</h3>
-          <p>Espátula oficial y taza de edición especial Nutella Contigo.</p>
-          <div class="reward-footer">
-            <span class="cost">2,500 pts</span>
-            <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Kit Desayuno Nutella" data-cost="2500">
-              Canjear
-            </button>
-          </div>
-        </article>
+.btn-outline:hover:not(:disabled) {
+  background: var(--nutella-black);
+  color: #FFF;
+}
 
-        <article class="reward-card">
-          <span class="tier-tag tier-2">4 a 9 Meses • Producto / Incentivos</span>
-          <h3>Tarjeta de Regalo $500 MXN</h3>
-          <p>Tarjeta de incentivo o monedero electrónico en tiendas participantes.</p>
-          <div class="reward-footer">
-            <span class="cost">5,500 pts</span>
-            <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Tarjeta de Regalo $500 MXN" data-cost="5500">
-              Canjear
-            </button>
-          </div>
-        </article>
+.btn-link {
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--text-main);
+  cursor: pointer;
+}
 
-        <article class="reward-card">
-          <span class="tier-tag tier-3">10 a 12 Meses • Premios Top</span>
-          <h3>Escapada Familiar 4D / 3N</h3>
-          <p>Paquete de viaje 4 días y 3 noches o experiencia familiar.</p>
-          <div class="reward-footer">
-            <span class="cost">15,000 pts</span>
-            <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Escapada Familiar 4D / 3N" data-cost="15000">
-              Canjear
-            </button>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
+.btn-link:hover { color: var(--nutella-red); }
+.btn-sm { padding: 8px 13px; font-size: 0.84rem; }
+.btn-lg { padding: 13px 22px; font-size: 0.98rem; }
+.btn-block { width: 100%; }
 
-  <!-- NOTIFICACIÓN FLOTANTE -->
-  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+.auth-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 36px 0 56px;
+  background: radial-gradient(circle at top left, #FFF3F3 0%, var(--bg-cream) 58%);
+}
 
-  <footer class="footer">
-    <div class="container">
-      <p>Nutella Contigo • Plan de Lealtad | Yello MKT Group</p>
-    </div>
-  </footer>
+.auth-layout {
+  display: grid;
+  grid-template-columns: 1fr 1.08fr;
+  gap: 36px;
+  align-items: center;
+}
 
-  <script type="module" src="app.js"></script>
-</body>
-</html>
+.badge {
+  display: inline-block;
+  background: rgba(227, 6, 19, 0.1);
+  color: var(--nutella-red);
+  font-weight: 800;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  margin-bottom: 14px;
+}
+
+.auth-brand-panel h1 {
+  font-size: 2.35rem;
+  line-height: 1.15;
+  font-weight: 800;
+  margin-bottom: 14px;
+}
+
+.auth-brand-panel h1 span { color: var(--nutella-red); }
+
+.auth-brand-panel > p {
+  color: var(--text-muted);
+  font-size: 1rem;
+  margin-bottom: 24px;
+  max-width: 480px;
+}
+
+.access-progress-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+  margin-bottom: 20px;
+}
+
+.access-progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88rem;
+  margin-bottom: 10px;
+}
+
+.access-progress-header strong { color: var(--nutella-red); }
+
+.progress-track {
+  width: 100%;
+  height: 10px;
+  background: #EFECE6;
+  border-radius: 99px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 50%;
+  background: linear-gradient(90deg, var(--nutella-red), #FF4D58);
+  border-radius: 99px;
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.access-progress-card small {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.mini-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.mini-step {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.mini-step strong {
+  display: block;
+  font-size: 0.86rem;
+  margin-bottom: 3px;
+}
+
+.mini-step span {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 28px;
+  box-shadow: var(--shadow);
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #F4F1EC;
+  padding: 4px;
+  border-radius: 11px;
+  margin-bottom: 20px;
+}
+
+.auth-tab {
+  border: none;
+  background: transparent;
+  padding: 10px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.auth-tab.active {
+  background: var(--surface);
+  color: var(--nutella-black);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.auth-header h2 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.auth-header p {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin-bottom: 18px;
+}
+
+.profile-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.profile-option {
+  border: 1.5px solid var(--border);
+  background: var(--bg-cream);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s ease;
+}
+
+.profile-option:hover { border-color: var(--nutella-red); }
+.profile-option.active {
+  border-color: var(--nutella-red);
+  background: #FFF5F5;
+}
+
+.profile-title {
+  display: block;
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: var(--nutella-black);
+}
+
+.profile-option small {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.social-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.btn-social {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text-main);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.btn-social:hover {
+  border-color: var(--nutella-black);
+  background: #FAF8F5;
+}
+
+.btn-social:active { transform: scale(0.98); }
+
+.social-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.google-badge { background: #FEE2E2; color: var(--nutella-red); }
+.apple-badge { background: var(--nutella-black); color: #FFF; }
+
+.divider-line {
+  position: relative;
+  text-align: center;
+  margin: 18px 0;
+}
+
+.divider-line::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--border);
+}
+
+.divider-line span {
+  position: relative;
+  background: var(--surface);
+  padding: 0 12px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.form-group { margin-bottom: 14px; }
+.form-row { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+
+label {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+input, select {
+  width: 100%;
+  padding: 10px 13px;
+  border: 1.5px solid var(--border);
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 0.94rem;
+  background: #FFF;
+  transition: border-color 0.2s ease;
+}
+
+input:focus, select:focus {
+  outline: none;
+  border-color: var(--nutella-red);
+}
+
+.input-action-row { display: flex; gap: 8px; }
+
+.field-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.field-hint.verified {
+  color: #15803D;
+  font-weight: 700;
+}
+
+.section-pad { flex: 1; padding: 36px 0 60px; }
+
+.welcome-banner {
+  background: var(--nutella-black);
+  color: #FFF;
+  border-radius: 16px;
+  padding: 26px 30px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.banner-tag {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.14);
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.welcome-banner p { color: #D6D1C9; font-size: 0.9rem; }
+
+.stats-box {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 14px 22px;
+  border-radius: 12px;
+}
+
+.stat span { display: block; font-size: 0.78rem; color: #D6D1C9; }
+.stat strong { font-size: 1.35rem; }
+.text-red { color: #FF5A64; }
+
+.stat-sep {
+  width: 1px;
+  height: 34px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.level-progress-card { margin-bottom: 24px; }
+
+.level-progress-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.88rem;
+  margin-bottom: 10px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 24px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: var(--shadow);
+}
+
+.card h3 { margin-bottom: 4px; }
+.card-desc { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px; }
+
+.file-drop {
+  border: 2px dashed #CFC9BE;
+  border-radius: 10px;
+  padding: 18px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.file-drop:hover {
+  border-color: var(--nutella-red);
+  color: var(--nutella-red);
+}
+
+.card-header-flex {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.history-list { list-style: none; }
+
+.history-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-list li:last-child { border-bottom: none; }
+.history-list strong { display: block; font-size: 0.92rem; }
+.history-list small { color: var(--text-muted); font-size: 0.8rem; }
+.pts-plus { font-weight: 800; color: #15803D; }
+.pts-minus { font-weight: 800; color: var(--nutella-red); }
+.empty-item { color: var(--text-muted); font-size: 0.88rem; justify-content: center !important; }
+
+.catalog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.points-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 10px 18px;
+  border-radius: 99px;
+}
+
+.points-pill strong { color: var(--nutella-red); }
+
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+}
+
+.reward-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--shadow);
+  transition: transform 0.2s ease;
+}
+
+.reward-card:hover { transform: translateY(-3px); }
+
+.tier-tag {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  margin-bottom: 12px;
+  width: fit-content;
+}
+
+.tier-1 { background: #F3EFEA; color: var(--nutella-brown); }
+.tier-2 { background: #FEF2F2; color: var(--nutella-red); }
+.tier-3 { background: var(--nutella-black); color: #FFF; }
+
+.reward-card h3 { margin-bottom: 6px; }
+.reward-card p { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px; }
+
+.reward-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.cost { font-weight: 800; }
+
+.toast {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  background: var(--nutella-black);
+  color: #FFF;
+  padding: 13px 18px;
+  border-radius: 10px;
+  border-left: 4px solid var(--nutella-red);
+  box-shadow: var(--shadow);
+  font-size: 0.88rem;
+  font-weight: 600;
+  z-index: 500;
+  animation: slideUp 0.25s ease;
+}
+
+.footer {
+  border-top: 1px solid var(--border);
+  padding: 20px 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+@media (max-width: 900px) {
+  .auth-layout, .dashboard-grid, .catalog-grid, .mini-steps {
+    grid-template-columns: 1fr;
+  }
+  .auth-brand-panel h1 { font-size: 1.9rem; }
+}
