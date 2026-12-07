@@ -43,6 +43,7 @@ try {
 const DEFAULT_PROFILE = "participante";
 const LOCAL_USERS_KEY = "nutella_contigo_users_v1";
 const LOCAL_MOVES_KEY = "nutella_contigo_moves_v1";
+const LOCAL_TICKETS_KEY = "nutella_contigo_tickets_v1";
 const SESSION_USER_KEY = "nutella_contigo_active_user_v1";
 
 let authMode = "login";
@@ -132,10 +133,34 @@ function saveLocalMovement(userId, movement) {
       ...movement,
       ts: movement.ts || Date.now()
     });
-    all[userId] = list.slice(0, 30);
+    all[userId] = list.slice(0, 40);
     localStorage.setItem(LOCAL_MOVES_KEY, JSON.stringify(all));
   } catch (e) {
     console.warn("No se pudo guardar movimiento local:", e);
+  }
+}
+
+function readLocalTickets(userId) {
+  try {
+    const all = JSON.parse(localStorage.getItem(LOCAL_TICKETS_KEY) || "{}");
+    return Array.isArray(all[userId]) ? all[userId] : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalTicket(userId, ticketObj) {
+  try {
+    const all = JSON.parse(localStorage.getItem(LOCAL_TICKETS_KEY) || "{}");
+    const list = Array.isArray(all[userId]) ? all[userId] : [];
+    list.unshift({
+      ...ticketObj,
+      ts: ticketObj.ts || Date.now()
+    });
+    all[userId] = list.slice(0, 50);
+    localStorage.setItem(LOCAL_TICKETS_KEY, JSON.stringify(all));
+  } catch (e) {
+    console.warn("No se pudo guardar ticket local:", e);
   }
 }
 
@@ -277,13 +302,61 @@ function handleTicketFileChange(e) {
   }
 }
 
+function openTicketsModal() {
+  if (!currentUser) return;
+  renderTicketsModalList(window.__currentUserTickets || readLocalTickets(currentUser.id));
+  const modal = document.getElementById("tickets-modal");
+  if (modal) {
+    modal.classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+}
+
+function closeTicketsModal() {
+  const modal = document.getElementById("tickets-modal");
+  if (modal) {
+    modal.classList.add("hidden");
+    document.body.style.overflow = "";
+  }
+}
+
+function renderTicketsModalList(tickets) {
+  const container = document.getElementById("tickets-modal-list");
+  if (!container) return;
+
+  if (!tickets || !tickets.length) {
+    container.innerHTML = '<p class="empty-modal-msg">Aún no has registrado tickets.</p>';
+    return;
+  }
+
+  container.innerHTML = "";
+  tickets.forEach((tk, index) => {
+    const item = document.createElement("div");
+    item.className = "ticket-item-card";
+    const folioText = tk.folio ? `Folio: ${tk.folio}` : `Ticket #${tickets.length - index}`;
+    const dateText = tk.purchaseDate || formatDateShort(tk.ts);
+    item.innerHTML = `
+      <div class="ticket-item-main">
+        <strong>${tk.product} &times; ${tk.quantity}</strong>
+        <div class="ticket-item-meta">PDV: ${tk.pdv} &bull; ${folioText}</div>
+        <div class="ticket-item-meta">${dateText ? `Fecha: ${dateText} &bull; ` : ""}Archivo: ${tk.ticketFileName || "Sin adjunto"}</div>
+      </div>
+      <div class="ticket-item-pts">
+        <span>+${Number(tk.pointsEarned || 0).toLocaleString()} pts</span>
+        <small>Registrado</small>
+      </div>
+    `;
+    container.appendChild(item);
+  });
+}
+
 async function enterSessionWithData(existingData, payload) {
   currentUser = { ...existingData, ...payload };
   saveLocalUser(currentUser);
   persistActiveSession(currentUser);
   setTicketDateDefault();
   showView("dashboard");
-  await loadMovements();
+  await Promise.all([loadMovements(), loadTickets()]);
 }
 
 async function handleAuthFormSubmit(e) {
@@ -588,6 +661,7 @@ async function handleGoogleAuth() {
 }
 
 function handleLogout() {
+  closeTicketsModal();
   currentUser = null;
   persistActiveSession(null);
   document.getElementById("input-password").value = "";
@@ -634,6 +708,21 @@ async function handleTicketSubmit(e) {
       fileName !== "sin foto" ? fileName : ""
     ].filter(Boolean);
 
+    const ticketRecord = {
+      userId: currentUser.id,
+      email: currentUser.email,
+      whatsapp: currentUser.whatsapp || "",
+      profile: DEFAULT_PROFILE,
+      pdv,
+      product: productLabel,
+      quantity: qty,
+      folio,
+      purchaseDate: ticketDate || "",
+      pointsEarned: earned,
+      ticketFileName: fileName,
+      ts: nowTs
+    };
+
     const movementRecord = {
       userId: currentUser.id,
       type: "earned",
@@ -643,6 +732,7 @@ async function handleTicketSubmit(e) {
       ts: nowTs
     };
 
+    saveLocalTicket(currentUser.id, ticketRecord);
     saveLocalMovement(currentUser.id, movementRecord);
     currentUser.points = newPoints;
     currentUser.level = newLevel;
@@ -651,17 +741,7 @@ async function handleTicketSubmit(e) {
     if (db) {
       try {
         await addDoc(collection(db, "tickets"), {
-          userId: currentUser.id,
-          email: currentUser.email,
-          whatsapp: currentUser.whatsapp || "",
-          profile: DEFAULT_PROFILE,
-          pdv,
-          product: productLabel,
-          quantity: qty,
-          folio,
-          purchaseDate: ticketDate || "",
-          pointsEarned: earned,
-          ticketFileName: fileName,
+          ...ticketRecord,
           createdAt: serverTimestamp()
         });
 
@@ -687,7 +767,7 @@ async function handleTicketSubmit(e) {
     setTicketDateDefault();
 
     renderSessionUI();
-    await loadMovements();
+    await Promise.all([loadMovements(), loadTickets()]);
     showToast(`Ticket guardado: +${earned.toLocaleString()} pts.`);
   } catch (err) {
     console.error(err);
@@ -792,6 +872,40 @@ function renderFilteredMovements(rows) {
     `;
     list.appendChild(li);
   });
+}
+
+async function loadTickets() {
+  if (!currentUser) return;
+  let rows = readLocalTickets(currentUser.id);
+
+  if (db) {
+    try {
+      const q = query(collection(db, "tickets"), where("userId", "==", currentUser.id));
+      const snap = await getDocs(q);
+      const cloudRows = [];
+      snap.forEach((d) => {
+        const data = d.data();
+        cloudRows.push({
+          ...data,
+          ts: data.createdAt?.toMillis?.() || data.ts || 0
+        });
+      });
+
+      if (cloudRows.length > rows.length) {
+        rows = cloudRows;
+      }
+    } catch (err) {
+      console.warn("Usando tickets locales:", err?.code || err);
+    }
+  }
+
+  rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  window.__currentUserTickets = rows;
+
+  const badgeEl = document.getElementById("btn-tickets-badge");
+  if (badgeEl) badgeEl.textContent = String(rows.length);
+
+  renderTicketsModalList(rows);
 }
 
 async function loadMovements() {
@@ -908,6 +1022,13 @@ function bindEvents() {
   document.getElementById("nav-btn-catalog").addEventListener("click", () => showView("catalog"));
   document.getElementById("btn-go-catalog").addEventListener("click", () => showView("catalog"));
   document.getElementById("nav-btn-logout").addEventListener("click", handleLogout);
+
+  document.getElementById("btn-open-tickets-modal").addEventListener("click", openTicketsModal);
+  document.getElementById("btn-close-tickets-modal").addEventListener("click", closeTicketsModal);
+  document.getElementById("btn-close-tickets-footer").addEventListener("click", closeTicketsModal);
+  document.getElementById("tickets-modal").addEventListener("click", (e) => {
+    if (e.target.id === "tickets-modal") closeTicketsModal();
+  });
 
   document.getElementById("ticket-dropzone").addEventListener("click", () => {
     document.getElementById("ticket-file").click();
