@@ -73,6 +73,7 @@
       <nav class="nav-actions hidden" id="nav-session" aria-label="Navegación principal">
         <button type="button" class="btn-link" id="nav-btn-dashboard">Panel</button>
         <button type="button" class="btn-link" id="nav-btn-catalog">Catálogo</button>
+        <button type="button" class="btn-link hidden" id="nav-btn-admin">Admin</button>
         <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout">Salir</button>
       </nav>
     </div>
@@ -321,6 +322,56 @@
           <ul class="history-list" id="history-list">
             <li class="empty-item">Sin movimientos registrados todavía.</li>
           </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PANEL DE ADMINISTRADOR -->
+  <section id="view-admin" class="hidden section-pad fade-in">
+    <div class="container">
+      <div class="welcome-banner admin-banner">
+        <div>
+          <span class="banner-tag">Control Total • Perfil Admin</span>
+          <h2>Panel de Administración</h2>
+          <p>Verifica o elimina tickets y canjes/premios registrados en el sistema.</p>
+        </div>
+        <div class="stats-box">
+          <div class="stat">
+            <span>Tickets</span>
+            <strong id="admin-tickets-total">0</strong>
+          </div>
+          <div class="stat-sep"></div>
+          <div class="stat">
+            <span>Canjes</span>
+            <strong id="admin-redeems-total" class="text-red">0</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-toolbar">
+        <div class="filter-pills" role="group" aria-label="Secciones de administración">
+          <button type="button" class="filter-pill admin-tab-btn active" data-admin-tab="tickets">Tickets</button>
+          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="redeems">Premios / Canjes</button>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-admin-refresh">
+          Actualizar datos
+        </button>
+      </div>
+
+      <div class="card" id="admin-tickets-panel">
+        <h3>Gestión de Tickets</h3>
+        <p class="card-desc">Revisa los tickets, verifica su validez o elimínalos si es necesario.</p>
+        <div id="admin-tickets-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Cargando tickets...</p>
+        </div>
+      </div>
+
+      <div class="card hidden" id="admin-redeems-panel">
+        <h3>Gestión de Premios y Canjes</h3>
+        <p class="card-desc">Verifica envíos de premios o elimina canjes registrados.</p>
+        <div id="admin-redeems-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Cargando canjes...</p>
         </div>
       </div>
     </div>
