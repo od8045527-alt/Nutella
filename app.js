@@ -76,7 +76,7 @@ function updateAuthProgress() {
   let helperText =
     authMode === "register"
       ? "Completa nombre, correo, contraseña y WhatsApp para registrarte."
-      : "Ingresa tu correo y contraseña (no se pide WhatsApp al entrar).";
+      : "Ingresa tu correo y contraseña para entrar.";
 
   if (isRecoveryOpen) {
     pct = 50;
@@ -87,7 +87,7 @@ function updateAuthProgress() {
     if (name && email && password.length >= 6 && whatsapp) {
       pct = 100;
       stepText = "Paso 2 de 2 • Listo para registrar";
-      helperText = "Datos completos y WhatsApp listo para guardarse.";
+      helperText = "Datos completos y número de WhatsApp listo para guardarse.";
     }
   } else if (email && password.length >= 6) {
     pct = 100;
@@ -103,22 +103,31 @@ function updateAuthProgress() {
 }
 
 function toggleRecoveryPanel(showRecovery) {
+  const isRegister = authMode === "register";
   document.getElementById("auth-form").classList.toggle("hidden", showRecovery);
   document.getElementById("recovery-form").classList.toggle("hidden", !showRecovery);
+  // El botón "¿Olvidaste tu contraseña?" solo se muestra en Iniciar Sesión y cuando no está abierto el panel
+  document.getElementById("btn-open-recovery").classList.toggle("hidden", showRecovery || isRegister);
+
   document.getElementById("auth-heading").textContent = showRecovery
     ? "Recuperar contraseña"
-    : authMode === "register"
+    : isRegister
       ? "Registrarse"
       : "Iniciar Sesión";
+
   document.getElementById("auth-subheading").textContent = showRecovery
     ? "Valida tu correo y tu WhatsApp guardado para restablecer tu contraseña."
-    : authMode === "register"
+    : isRegister
       ? "Registra tus datos y guarda tu número de WhatsApp."
       : "Ingresa tu correo y contraseña o continúa con Google.";
 
   if (showRecovery) {
     document.getElementById("rec-email").value = document.getElementById("input-email").value.trim();
+    document.getElementById("rec-whatsapp").value = "";
+    document.getElementById("rec-new-password").value = "";
+    document.getElementById("rec-email").focus();
   }
+
   updateAuthProgress();
 }
 
@@ -134,10 +143,6 @@ function setAuthMode(mode) {
   document.getElementById("name-group").classList.toggle("hidden", !isRegister);
   document.getElementById("whatsapp-group").classList.toggle("hidden", !isRegister);
 
-  document.getElementById("auth-heading").textContent = isRegister ? "Registrarse" : "Iniciar Sesión";
-  document.getElementById("auth-subheading").textContent = isRegister
-    ? "Registra tus datos y guarda tu número de WhatsApp."
-    : "Ingresa tu correo y contraseña o continúa con Google.";
   document.getElementById("divider-label").textContent = isRegister
     ? "o registra con correo y WhatsApp"
     : "o entra con correo y contraseña";
@@ -214,8 +219,8 @@ async function handleAuthFormSubmit(e) {
         showToast("Ingresa tu nombre completo para registrarte.");
         return;
       }
-      if (!whatsapp) {
-        showToast("Ingresa tu número de WhatsApp para registrarte.");
+      if (!whatsapp || normalizePhone(whatsapp).length < 8) {
+        showToast("Ingresa un número de WhatsApp válido para registrarte.");
         return;
       }
 
@@ -240,9 +245,9 @@ async function handleAuthFormSubmit(e) {
       return;
     }
 
-    // MODO INICIAR SESIÓN: no pide WhatsApp ni código
+    // INICIAR SESIÓN: no pide WhatsApp
     if (snap.exists() && existingData.password && existingData.password !== password) {
-      showToast("Contraseña incorrecta. Usa '¿Olvidaste tu contraseña?' si necesitas cambiarla.");
+      showToast("Contraseña incorrecta. Usa '¿Olvidaste tu contraseña?' para cambiarla.");
       return;
     }
 
@@ -281,8 +286,16 @@ async function handleRecoverySubmit(e) {
   const whatsapp = document.getElementById("rec-whatsapp").value.trim();
   const newPassword = document.getElementById("rec-new-password").value;
 
-  if (!email || !whatsapp || !newPassword || newPassword.length < 6) {
-    showToast("Completa correo, WhatsApp registrado y una nueva contraseña de al menos 6 caracteres.");
+  if (!email) {
+    showToast("Ingresa tu correo registrado.");
+    return;
+  }
+  if (!whatsapp || normalizePhone(whatsapp).length < 8) {
+    showToast("Ingresa tu número de WhatsApp registrado.");
+    return;
+  }
+  if (!newPassword || newPassword.length < 6) {
+    showToast("La nueva contraseña debe tener al menos 6 caracteres.");
     return;
   }
 
@@ -294,7 +307,7 @@ async function handleRecoverySubmit(e) {
   try {
     const snap = await getDoc(userRef);
     if (!snap.exists()) {
-      showToast("No se encontró una cuenta registrada con ese correo.");
+      showToast("No se encontró ninguna cuenta registrada con ese correo.");
       return;
     }
 
