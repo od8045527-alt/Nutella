@@ -88,6 +88,26 @@ function getUserDocId(email) {
   return email.trim().toLowerCase().replace(/[^a-zA-Z0-9_-]/g, "_");
 }
 
+function jumpToAuthCard(mode) {
+  setAuthMode(mode);
+  const card = document.getElementById("auth-card");
+  if (!card) return;
+
+  card.classList.remove("card-highlight");
+  void card.offsetWidth;
+  card.classList.add("card-highlight");
+
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  setTimeout(() => {
+    const targetInput = mode === "register"
+      ? document.getElementById("input-name")
+      : document.getElementById("input-email");
+    targetInput?.focus({ preventScroll: true });
+    card.classList.remove("card-highlight");
+  }, 650);
+}
+
 function toggleRecoveryPanel(showRecovery) {
   const isRegister = authMode === "register";
   document.getElementById("auth-form").classList.toggle("hidden", showRecovery);
@@ -552,9 +572,11 @@ function renderSessionUI() {
 function bindEvents() {
   document.getElementById("btn-brand-home").addEventListener("click", () => {
     showView(currentUser ? "dashboard" : "auth");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
-  document.getElementById("nav-btn-login").addEventListener("click", () => setAuthMode("login"));
-  document.getElementById("nav-btn-register").addEventListener("click", () => setAuthMode("register"));
+
+  document.getElementById("nav-btn-login").addEventListener("click", () => jumpToAuthCard("login"));
+  document.getElementById("nav-btn-register").addEventListener("click", () => jumpToAuthCard("register"));
   document.getElementById("tab-login").addEventListener("click", () => setAuthMode("login"));
   document.getElementById("tab-register").addEventListener("click", () => setAuthMode("register"));
 
