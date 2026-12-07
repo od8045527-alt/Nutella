@@ -58,7 +58,7 @@ body {
 
 .top-progress-bar {
   height: 100%;
-  width: 35%;
+  width: 25%;
   background: linear-gradient(90deg, var(--nutella-red), #FF5A64);
   transition: width 0.35s ease;
 }
@@ -249,7 +249,7 @@ body {
 
 .progress-fill {
   height: 100%;
-  width: 50%;
+  width: 25%;
   background: linear-gradient(90deg, var(--nutella-red), #FF4D58);
   border-radius: 99px;
   transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
@@ -475,9 +475,53 @@ input:focus, select:focus {
   color: var(--text-muted);
 }
 
-.field-hint.verified {
+.field-hint.sent {
   color: #15803D;
   font-weight: 700;
+}
+
+.field-hint.error {
+  color: var(--nutella-red);
+  font-weight: 700;
+}
+
+.account-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 450;
+}
+
+.account-modal-card {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 26px;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: var(--shadow);
+  animation: slideUp 0.25s ease;
+}
+
+.account-modal-card h3 {
+  font-size: 1.2rem;
+  margin-bottom: 6px;
+}
+
+.account-modal-card p {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  margin-bottom: 16px;
+}
+
+.modal-actions-row {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 14px;
 }
 
 .section-pad { flex: 1; padding: 36px 0 60px; }
