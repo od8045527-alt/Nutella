@@ -1,5 +1,16 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {
+  getAuth,
+  GoogleAuthProvider,
+  OAuthProvider,
+  signInWithPopup,
+  sendSignInLinkToEmail,
+  isSignInWithEmailLink,
+  signInWithEmailLink,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import {
   getFirestore,
   doc,
   getDoc,
@@ -23,7 +34,11 @@ const firebaseConfig = {
   measurementId: "G-0L2JYZSTP1"
 };
 
+// Opcional: coloca aquí tu webhook de Make/n8n/WhatsApp Cloud API si quieres despachar también por WhatsApp.
+const WHATSAPP_WEBHOOK_URL = "";
+
 const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
 const db = getFirestore(app);
 
 const PROFILE_LABELS = {
@@ -33,7 +48,6 @@ const PROFILE_LABELS = {
 
 let authMode = "login";
 let selectedProfile = "participante";
-let generatedWaCode = null;
 let currentUser = null;
 
 function showToast(msg) {
@@ -43,7 +57,7 @@ function showToast(msg) {
   clearTimeout(window.__toastTimer);
   window.__toastTimer = setTimeout(() => {
     toast.classList.add("hidden");
-  }, 3500);
+  }, 4200);
 }
 
 function setTopProgress(percent) {
@@ -58,17 +72,17 @@ function updateAuthProgress() {
 
   let pct = 25;
   let stepText = "Paso 1 de 2 • Correo y WhatsApp";
-  let helperText = "Ingresa tu correo y número de WhatsApp para recibir tu código.";
+  let helperText = "Ingresa tu correo y WhatsApp, o elige tu cuenta de Google / Apple.";
 
   if (email && whatsapp) {
-    pct = 65;
-    helperText = "Envía el código por WhatsApp o continúa directo.";
+    pct = 60;
+    helperText = "Pulsa 'Enviar código' para recibir el enlace/código en tu correo real.";
   }
 
-  if (code.length >= 4) {
+  if (code.length >= 6) {
     pct = 100;
-    stepText = "Paso 2 de 2 • Listo para entrar";
-    helperText = "Código ingresado. Ya puedes continuar.";
+    stepText = "Paso 2 de 2 • Verificación lista";
+    helperText = "Listo para entrar a tu cuenta.";
   }
 
   document.getElementById("auth-step-progress").style.width = `${pct}%`;
@@ -89,8 +103,8 @@ function setAuthMode(mode) {
 
   document.getElementById("auth-heading").textContent = isRegister ? "Registrarse" : "Iniciar Sesión";
   document.getElementById("auth-subheading").textContent = isRegister
-    ? "Crea tu cuenta con tu correo y WhatsApp o regístrate con Google / Apple."
-    : "Accede con tu correo y número de WhatsApp o continúa con Google / Apple.";
+    ? "Regístrate eligiendo tu cuenta de Google / Apple o verificando tu correo y WhatsApp."
+    : "Inicia sesión eligiendo tu cuenta de Google / Apple o verificando tu correo y WhatsApp.";
 
   document.getElementById("name-group").classList.toggle("hidden", !isRegister);
   document.getElementById("btn-submit-auth").textContent = isRegister ? "Crear Cuenta" : "Iniciar Sesión";
@@ -129,40 +143,83 @@ function calculateLevel(points) {
   return "Nivel 1";
 }
 
-function handleSendWhatsappCode() {
-  const email = document.getElementById("input-email").value.trim();
+// ENVÍO REAL AL CORREO MEDIANTE FIREBASE AUTH EMAIL LINK (+ WEBHOOK WHATSAPP SI SE CONFIGURA)
+async function handleSendVerification() {
+  const email = document.getElementById("input-email").value.trim().toLowerCase();
   const whatsapp = document.getElementById("input-whatsapp").value.trim();
+  const name = document.getElementById("input-name").value.trim();
+  const statusEl = document.getElementById("wa-code-status");
+  const sendBtn = document.getElementById("btn-send-wa-code");
 
   if (!email || !whatsapp) {
-    showToast("Escribe tu correo y número de WhatsApp primero.");
+    statusEl.textContent = "Escribe tu correo electrónico y número de WhatsApp primero.";
+    statusEl.classList.remove("sent");
+    statusEl.classList.add("error");
+    showToast("Ingresa tu correo y número de WhatsApp.");
     return;
   }
 
-  generatedWaCode = String(Math.floor(100000 + Math.random() * 900000));
-  document.getElementById("input-wa-code").value = generatedWaCode;
+  sendBtn.disabled = true;
+  sendBtn.textContent = "Enviando...";
 
-  const statusEl = document.getElementById("wa-code-status");
-  statusEl.textContent = `Código ${generatedWaCode} enviado por WhatsApp a ${whatsapp} (${email}).`;
-  statusEl.classList.add("verified");
-  updateAuthProgress();
-  showToast(`Código enviado por WhatsApp: ${generatedWaCode}`);
+  try {
+    const actionCodeSettings = {
+      url: window.location.origin + window.location.pathname,
+      handleCodeInApp: true
+    };
+
+    await sendSignInLinkToEmail(auth, email, actionCodeSettings);
+
+    window.localStorage.setItem("nutella_pending_email", email);
+    window.localStorage.setItem("nutella_pending_whatsapp", whatsapp);
+    window.localStorage.setItem("nutella_pending_profile", selectedProfile);
+    if (name) window.localStorage.setItem("nutella_pending_name", name);
+
+    if (WHATSAPP_WEBHOOK_URL) {
+      await fetch(WHATSAPP_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, whatsapp, profile: selectedProfile })
+      });
+    }
+
+    document.getElementById("input-wa-code").value = "";
+    statusEl.textContent =
+      `Enlace/código enviado a ${email} (vinculado a WhatsApp ${whatsapp}). Revisa tu bandeja de entrada o spam.`;
+    statusEl.classList.remove("error");
+    statusEl.classList.add("sent");
+    showToast(`Revisa tu correo (${email}) para completar el acceso.`);
+    updateAuthProgress();
+  } catch (err) {
+    console.error("Error enviando verificación por correo:", err);
+    statusEl.textContent = `No se pudo enviar el correo (${err.code || "revisa configuración en Firebase"}).`;
+    statusEl.classList.remove("sent");
+    statusEl.classList.add("error");
+    showToast("Error al enviar el correo de verificación.");
+  } finally {
+    sendBtn.disabled = false;
+    sendBtn.textContent = "Enviar código";
+  }
 }
 
-async function persistAndEnterUser({ email, whatsapp, name, provider }) {
+async function persistAndEnterUser({ uid, email, whatsapp, name, provider }) {
   const cleanEmail = email.trim().toLowerCase();
-  const cleanWhatsapp = whatsapp.trim();
-  const userId = cleanEmail.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const cleanWhatsapp = (whatsapp || "").trim();
+  const userId = uid || cleanEmail.replace(/[^a-zA-Z0-9_-]/g, "_");
   const userRef = doc(db, "participants", userId);
 
   const snap = await getDoc(userRef);
-  const existingPoints = snap.exists() ? (snap.data().points || 0) : 0;
-  const resolvedName = name?.trim() || snap.data()?.name || cleanEmail.split("@")[0];
+  const existingData = snap.exists() ? snap.data() : {};
+  const existingPoints = existingData.points || 0;
+  const resolvedName = name?.trim() || existingData.name || cleanEmail.split("@")[0];
+  const resolvedWhatsapp = cleanWhatsapp || existingData.whatsapp || "";
 
   const payload = {
     id: userId,
+    uid: uid || userId,
     name: resolvedName,
     email: cleanEmail,
-    whatsapp: cleanWhatsapp,
+    whatsapp: resolvedWhatsapp,
     profile: selectedProfile,
     provider: provider,
     points: existingPoints,
@@ -172,85 +229,122 @@ async function persistAndEnterUser({ email, whatsapp, name, provider }) {
   };
 
   await setDoc(userRef, payload, { merge: true });
-  currentUser = { ...snap.data(), ...payload };
+  currentUser = { ...existingData, ...payload };
 
   await loadMovements();
   showView("dashboard");
-  showToast(`Sesión iniciada como ${PROFILE_LABELS[selectedProfile]} (${resolvedName}).`);
+  showToast(`Bienvenido, ${resolvedName} (${PROFILE_LABELS[selectedProfile]})`);
+}
+
+// COMPLETAR ACCESO SI EL USUARIO ABRE EL ENLACE QUE LLEGÓ A SU CORREO
+async function checkEmailLinkSignIn() {
+  if (!isSignInWithEmailLink(auth, window.location.href)) return;
+
+  let email = window.localStorage.getItem("nutella_pending_email");
+  if (!email) {
+    email = window.prompt("Confirma el correo electrónico al que llegó el enlace:");
+  }
+  if (!email) return;
+
+  try {
+    const result = await signInWithEmailLink(auth, email, window.location.href);
+    const savedWhatsapp = window.localStorage.getItem("nutella_pending_whatsapp") || "";
+    const savedName = window.localStorage.getItem("nutella_pending_name") || "";
+    const savedProfile = window.localStorage.getItem("nutella_pending_profile");
+    if (savedProfile && PROFILE_LABELS[savedProfile]) {
+      selectedProfile = savedProfile;
+    }
+
+    window.localStorage.removeItem("nutella_pending_email");
+    window.localStorage.removeItem("nutella_pending_whatsapp");
+    window.localStorage.removeItem("nutella_pending_name");
+    window.localStorage.removeItem("nutella_pending_profile");
+
+    window.history.replaceState({}, document.title, window.location.pathname);
+
+    await persistAndEnterUser({
+      uid: result.user.uid,
+      email: result.user.email || email,
+      whatsapp: savedWhatsapp,
+      name: savedName || result.user.displayName || undefined,
+      provider: "email_link"
+    });
+  } catch (err) {
+    console.error("Error validando enlace de correo:", err);
+    showToast("El enlace de verificación expiró o ya fue usado. Solicita uno nuevo.");
+  }
 }
 
 async function handleAuthFormSubmit(e) {
   e.preventDefault();
-  const email = document.getElementById("input-email").value.trim();
-  const whatsapp = document.getElementById("input-whatsapp").value.trim();
-  const name = document.getElementById("input-name").value.trim();
-  const waCode = document.getElementById("input-wa-code").value.trim();
-
-  if (!email) {
-    showToast("Ingresa tu correo electrónico.");
-    return;
-  }
-  if (!whatsapp) {
-    showToast("Ingresa tu número de WhatsApp.");
-    return;
-  }
-  if (authMode === "register" && !name) {
-    showToast("Ingresa tu nombre completo para registrarte.");
-    return;
-  }
-  if (generatedWaCode && waCode && waCode !== generatedWaCode) {
-    showToast("El código de WhatsApp no coincide.");
-    return;
-  }
-
-  const btn = document.getElementById("btn-submit-auth");
-  btn.disabled = true;
-  try {
-    await persistAndEnterUser({
-      email,
-      whatsapp,
-      name: name || undefined,
-      provider: "email_whatsapp"
-    });
-  } catch (err) {
-    console.error(err);
-    showToast("Error al conectar con Firestore.");
-  } finally {
-    btn.disabled = false;
-  }
+  const statusEl = document.getElementById("wa-code-status");
+  statusEl.textContent =
+    "Para verificar tu correo real, pulsa 'Enviar código' y abre el enlace de confirmación que llega a tu bandeja de entrada.";
+  statusEl.classList.remove("sent");
+  statusEl.classList.add("error");
+  showToast("Abre el enlace enviado a tu correo o inicia con Google / Apple.");
 }
 
+// INICIO / REGISTRO REAL CON SELECTOR DE CUENTA DE GOOGLE O APPLE
 async function handleSocialAuth(providerName) {
-  const emailInput = document.getElementById("input-email").value.trim();
-  const whatsappInput = document.getElementById("input-whatsapp").value.trim();
-  const nameInput = document.getElementById("input-name").value.trim();
-
-  const fallbackTag = providerName.toLowerCase();
-  const email = emailInput || `usuario.${fallbackTag}@nutellacontigo.demo`;
-  const whatsapp = whatsappInput || "+52 55 0000 0000";
-  const displayName = nameInput || `Usuario ${providerName}`;
+  const googleBtn = document.getElementById("btn-google-auth");
+  const appleBtn = document.getElementById("btn-apple-auth");
+  googleBtn.disabled = true;
+  appleBtn.disabled = true;
 
   try {
+    let provider;
+    if (providerName === "Google") {
+      provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+    } else {
+      provider = new OAuthProvider("apple.com");
+      provider.addScope("email");
+      provider.addScope("name");
+    }
+
+    const result = await signInWithPopup(auth, provider);
+    const fbUser = result.user;
+    const whatsappInput = document.getElementById("input-whatsapp").value.trim();
+    const nameInput = document.getElementById("input-name").value.trim();
+
     await persistAndEnterUser({
-      email,
-      whatsapp,
-      name: displayName,
-      provider: fallbackTag
+      uid: fbUser.uid,
+      email: fbUser.email || `${fbUser.uid}@privaterelay.appleid.com`,
+      whatsapp: whatsappInput || fbUser.phoneNumber || "",
+      name: nameInput || fbUser.displayName || undefined,
+      provider: providerName.toLowerCase()
     });
   } catch (err) {
-    console.error(err);
-    showToast(`No se pudo completar el acceso con ${providerName}.`);
+    console.error(`Error con ${providerName}:`, err);
+    if (err?.code === "auth/popup-closed-by-user") {
+      showToast(`Cerraste la ventana de ${providerName} antes de elegir cuenta.`);
+    } else if (err?.code === "auth/unauthorized-domain") {
+      showToast(`Autoriza el dominio (${window.location.hostname}) en Firebase Console.`);
+    } else if (providerName === "Apple") {
+      showToast("Verifica en Firebase Console que Apple tenga configurado tu Service ID de Apple Developer.");
+    } else {
+      showToast(`No se pudo iniciar con ${providerName}: ${err.code || err.message}`);
+    }
+  } finally {
+    googleBtn.disabled = false;
+    appleBtn.disabled = false;
   }
 }
 
-function handleLogout() {
+async function handleLogout() {
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.error(err);
+  }
   currentUser = null;
-  generatedWaCode = null;
   document.getElementById("input-wa-code").value = "";
-  document.getElementById("wa-code-status").textContent =
-    "Te enviaremos un código de 6 dígitos por WhatsApp vinculado a tu correo.";
-  document.getElementById("wa-code-status").classList.remove("verified");
+  const statusEl = document.getElementById("wa-code-status");
+  statusEl.textContent = 'Al pulsar "Enviar código", recibirás la verificación en tu correo real.';
+  statusEl.classList.remove("sent", "error");
   setAuthMode("login");
+  updateAuthProgress();
   showToast("Sesión cerrada.");
 }
 
@@ -446,7 +540,7 @@ function bindEvents() {
   document.getElementById("btn-google-auth").addEventListener("click", () => handleSocialAuth("Google"));
   document.getElementById("btn-apple-auth").addEventListener("click", () => handleSocialAuth("Apple"));
 
-  document.getElementById("btn-send-wa-code").addEventListener("click", handleSendWhatsappCode);
+  document.getElementById("btn-send-wa-code").addEventListener("click", handleSendVerification);
   document.getElementById("auth-form").addEventListener("submit", handleAuthFormSubmit);
 
   ["input-email", "input-whatsapp", "input-wa-code"].forEach((id) => {
@@ -478,8 +572,21 @@ function bindEvents() {
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   bindEvents();
   setAuthMode("login");
   updateAuthProgress();
+  await checkEmailLinkSignIn();
+
+  onAuthStateChanged(auth, async (fbUser) => {
+    if (fbUser && !currentUser) {
+      await persistAndEnterUser({
+        uid: fbUser.uid,
+        email: fbUser.email || `${fbUser.uid}@nutellacontigo.app`,
+        whatsapp: fbUser.phoneNumber || "",
+        name: fbUser.displayName || undefined,
+        provider: fbUser.providerData?.[0]?.providerId || "firebase"
+      });
+    }
+  });
 });
