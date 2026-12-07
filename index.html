@@ -41,15 +41,15 @@
         <span class="profile-chip" id="nav-profile-badge">Participante</span>
         <button type="button" class="btn-link" id="nav-btn-dashboard">Panel</button>
         <button type="button" class="btn-link" id="nav-btn-catalog">Catálogo</button>
-        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout">Salir</button>
+        <button type="button" class="btn-outline btn-sm" id="nav-btn-logout">Salir</button>
       </nav>
     </div>
   </header>
 
   <main id="view-auth" class="auth-main fade-in">
     <div class="container auth-layout">
-      <!-- PANEL IZQUIERDO: VIDEO DE NUTELLA (SIN LOGO VISIBLE) + FRASES -->
-      <section class="auth-brand-panel">
+      <!-- PORTADA: PRIMERO EN MÓVIL Y A LA IZQUIERDA EN PC -->
+      <section class="auth-brand-panel" id="brand-hero-panel">
         <span class="badge">Nutella Contigo • Plan de Lealtad</span>
         <h1>Tu lealtad tiene <span>grandes recompensas</span></h1>
         <p>
@@ -82,7 +82,7 @@
         </div>
       </section>
 
-      <!-- TARJETA DE ACCESO -->
+      <!-- TARJETA DE ACCESO (INICIAR SESIÓN / REGISTRARSE) -->
       <section class="auth-card slide-up" id="auth-card">
         <div class="auth-tabs" role="tablist">
           <button type="button" class="auth-tab active" id="tab-login" role="tab" aria-selected="true">
