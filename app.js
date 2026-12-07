@@ -28,9 +28,6 @@ const firebaseConfig = {
   measurementId: "G-0L2JYZSTP1"
 };
 
-// Coloca aquí el webhook de tu servicio de WhatsApp (Make, n8n, Twilio, WhatsApp Cloud API)
-const WHATSAPP_WEBHOOK_URL = "";
-
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -42,7 +39,6 @@ const PROFILE_LABELS = {
 
 let authMode = "login";
 let selectedProfile = "participante";
-let generatedWhatsappCode = null;
 let currentUser = null;
 
 function showToast(msg) {
@@ -64,24 +60,19 @@ function updateAuthProgress() {
   const email = document.getElementById("input-email").value.trim();
   const password = document.getElementById("input-password").value;
   const whatsapp = document.getElementById("input-whatsapp").value.trim();
-  const code = document.getElementById("input-wa-code").value.trim();
 
-  let pct = 25;
-  let stepText = "Paso 1 de 2 • Datos de acceso y WhatsApp";
-  let helperText = "Ingresa tu correo, contraseña, WhatsApp y pulsa 'Enviar a WhatsApp'.";
+  let filled = 0;
+  if (email) filled++;
+  if (password.length >= 6) filled++;
+  if (whatsapp) filled++;
 
-  if (email && password.length >= 6 && whatsapp) {
-    pct = 65;
-    helperText = generatedWhatsappCode
-      ? "Revisa tu WhatsApp y escribe el código de 6 dígitos aquí."
-      : "Pulsa 'Enviar a WhatsApp' para despachar el código a tu número.";
-  }
-
-  if (code.length === 6) {
-    pct = 100;
-    stepText = "Paso 2 de 2 • Código listo";
-    helperText = "Código escrito. Pulsa el botón principal para continuar.";
-  }
+  const pct = filled === 0 ? 33 : filled === 1 ? 55 : filled === 2 ? 80 : 100;
+  const stepText = filled === 3
+    ? "Paso 1 de 1 • Listo para entrar"
+    : "Paso 1 de 1 • Datos de acceso";
+  const helperText = filled === 3
+    ? "Todo listo. Pulsa el botón para continuar."
+    : "Completa tu correo, contraseña (mín. 6 caracteres) y WhatsApp.";
 
   document.getElementById("auth-step-progress").style.width = `${pct}%`;
   document.getElementById("step-percent-text").textContent = `${pct}%`;
@@ -101,8 +92,8 @@ function setAuthMode(mode) {
 
   document.getElementById("auth-heading").textContent = isRegister ? "Registrarse" : "Iniciar Sesión";
   document.getElementById("auth-subheading").textContent = isRegister
-    ? "Crea tu cuenta con correo, contraseña y código de WhatsApp o elige Google."
-    : "Inicia sesión con correo, contraseña y código de WhatsApp o elige Google.";
+    ? "Crea tu cuenta con correo, contraseña y WhatsApp o elige Google."
+    : "Inicia sesión con correo, contraseña y WhatsApp o elige Google.";
 
   document.getElementById("name-group").classList.toggle("hidden", !isRegister);
   document.getElementById("btn-submit-auth").textContent = isRegister ? "Crear Cuenta" : "Iniciar Sesión";
@@ -138,65 +129,6 @@ function calculateLevel(points) {
   if (points >= 10000) return "Nivel 3";
   if (points >= 4000) return "Nivel 2";
   return "Nivel 1";
-}
-
-// ENVÍA EL CÓDIGO AL WHATSAPP (SIN MOSTRARLO NI AUTOCOMPLETARLO EN EL INPUT)
-async function handleSendWhatsappCode() {
-  const email = document.getElementById("input-email").value.trim().toLowerCase();
-  const whatsapp = document.getElementById("input-whatsapp").value.trim();
-  const statusEl = document.getElementById("wa-code-status");
-  const codeInput = document.getElementById("input-wa-code");
-  const sendBtn = document.getElementById("btn-send-wa-code");
-
-  if (!email || !whatsapp) {
-    statusEl.textContent = "Escribe tu correo y número de WhatsApp antes de enviar el código.";
-    statusEl.classList.remove("sent");
-    statusEl.classList.add("error");
-    showToast("Ingresa tu correo y número de WhatsApp primero.");
-    return;
-  }
-
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  generatedWhatsappCode = code;
-  codeInput.value = "";
-  codeInput.focus();
-
-  sendBtn.disabled = true;
-  sendBtn.textContent = "Enviando...";
-
-  try {
-    if (WHATSAPP_WEBHOOK_URL) {
-      await fetch(WHATSAPP_WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          channel: "whatsapp",
-          to: whatsapp,
-          email,
-          code
-        })
-      });
-      statusEl.textContent = `Código enviado a WhatsApp (${whatsapp}). Revísalo y escríbelo abajo.`;
-      showToast(`Código enviado a tu WhatsApp (${whatsapp}).`);
-    } else {
-      // Sin webhook conectado: se despacha a consola para inspección y se avisa que se envió a WhatsApp
-      console.info(`[Nutella Contigo WhatsApp OTP] Para: ${whatsapp} | Correo: ${email} | Código: ${code}`);
-      statusEl.textContent = `Código enviado al WhatsApp ${whatsapp}. Revísalo y escríbelo abajo.`;
-      showToast(`Código enviado a tu WhatsApp (${whatsapp}). Escríbelo en verificación.`);
-    }
-    statusEl.classList.remove("error");
-    statusEl.classList.add("sent");
-  } catch (err) {
-    console.error("Error al enviar código a WhatsApp:", err);
-    statusEl.textContent = `No se pudo confirmar el envío a ${whatsapp}. Reintenta en unos segundos.`;
-    statusEl.classList.remove("sent");
-    statusEl.classList.add("error");
-    showToast("Error al enviar el código a WhatsApp.");
-  } finally {
-    sendBtn.disabled = false;
-    sendBtn.textContent = "Enviar a WhatsApp";
-    updateAuthProgress();
-  }
 }
 
 async function persistAndEnterUser({ email, password, whatsapp, name, provider }) {
@@ -240,8 +172,6 @@ async function handleAuthFormSubmit(e) {
   const email = document.getElementById("input-email").value.trim().toLowerCase();
   const password = document.getElementById("input-password").value;
   const whatsapp = document.getElementById("input-whatsapp").value.trim();
-  const code = document.getElementById("input-wa-code").value.trim();
-  const statusEl = document.getElementById("wa-code-status");
 
   if (!email) {
     showToast("Ingresa tu correo electrónico.");
@@ -259,20 +189,6 @@ async function handleAuthFormSubmit(e) {
     showToast("Ingresa tu nombre completo para registrarte.");
     return;
   }
-  if (!generatedWhatsappCode) {
-    statusEl.textContent = "Primero pulsa 'Enviar a WhatsApp' para recibir tu código de verificación.";
-    statusEl.classList.remove("sent");
-    statusEl.classList.add("error");
-    showToast("Envía primero el código a tu WhatsApp.");
-    return;
-  }
-  if (code !== generatedWhatsappCode) {
-    statusEl.textContent = "El código de WhatsApp no coincide. Revísalo e inténtalo de nuevo.";
-    statusEl.classList.remove("sent");
-    statusEl.classList.add("error");
-    showToast("Código de WhatsApp incorrecto.");
-    return;
-  }
 
   const submitBtn = document.getElementById("btn-submit-auth");
   submitBtn.disabled = true;
@@ -283,7 +199,7 @@ async function handleAuthFormSubmit(e) {
       password,
       whatsapp,
       name: name || undefined,
-      provider: "email_password_whatsapp"
+      provider: "email_password"
     });
   } catch (err) {
     console.error("Error al guardar usuario en Firestore:", err);
@@ -322,12 +238,7 @@ async function handleGoogleAuth() {
 
 function handleLogout() {
   currentUser = null;
-  generatedWhatsappCode = null;
   document.getElementById("input-password").value = "";
-  document.getElementById("input-wa-code").value = "";
-  const statusEl = document.getElementById("wa-code-status");
-  statusEl.textContent = 'Pulsa "Enviar a WhatsApp" para despachar el código a tu WhatsApp y escríbelo abajo.';
-  statusEl.classList.remove("sent", "error");
   setAuthMode("login");
   updateAuthProgress();
   showToast("Sesión cerrada.");
@@ -523,11 +434,9 @@ function bindEvents() {
   document.getElementById("btn-profile-operador").addEventListener("click", () => setProfile("operador"));
 
   document.getElementById("btn-google-auth").addEventListener("click", handleGoogleAuth);
-
-  document.getElementById("btn-send-wa-code").addEventListener("click", handleSendWhatsappCode);
   document.getElementById("auth-form").addEventListener("submit", handleAuthFormSubmit);
 
-  ["input-email", "input-password", "input-whatsapp", "input-wa-code"].forEach((id) => {
+  ["input-email", "input-password", "input-whatsapp"].forEach((id) => {
     document.getElementById(id).addEventListener("input", updateAuthProgress);
   });
 
