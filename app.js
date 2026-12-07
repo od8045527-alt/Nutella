@@ -42,6 +42,8 @@ try {
 
 const DEFAULT_PROFILE = "participante";
 const PROFILE_LABEL = "Participante";
+const LOCAL_USERS_KEY = "nutella_contigo_users_v1";
+const LOCAL_MOVES_KEY = "nutella_contigo_moves_v1";
 
 let authMode = "login";
 let currentUser = null;
@@ -54,7 +56,7 @@ function showToast(msg) {
   clearTimeout(window.__toastTimer);
   window.__toastTimer = setTimeout(() => {
     toast.classList.add("hidden");
-  }, 3800);
+  }, 4200);
 }
 
 function normalizePhone(phone) {
@@ -63,6 +65,58 @@ function normalizePhone(phone) {
 
 function getUserDocId(email) {
   return email.trim().toLowerCase().replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function readLocalUsers() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_USERS_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalUser(userObj) {
+  try {
+    const users = readLocalUsers();
+    users[userObj.id] = {
+      id: userObj.id,
+      name: userObj.name,
+      email: userObj.email,
+      whatsapp: userObj.whatsapp || "",
+      password: userObj.password || "",
+      profile: userObj.profile || DEFAULT_PROFILE,
+      provider: userObj.provider || "email_password",
+      points: Number(userObj.points || 0),
+      level: userObj.level || "Nivel 1"
+    };
+    localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
+  } catch (e) {
+    console.warn("No se pudo guardar en localStorage:", e);
+  }
+}
+
+function readLocalMovements(userId) {
+  try {
+    const all = JSON.parse(localStorage.getItem(LOCAL_MOVES_KEY) || "{}");
+    return Array.isArray(all[userId]) ? all[userId] : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalMovement(userId, movement) {
+  try {
+    const all = JSON.parse(localStorage.getItem(LOCAL_MOVES_KEY) || "{}");
+    const list = Array.isArray(all[userId]) ? all[userId] : [];
+    list.unshift({
+      ...movement,
+      ts: Date.now()
+    });
+    all[userId] = list.slice(0, 20);
+    localStorage.setItem(LOCAL_MOVES_KEY, JSON.stringify(all));
+  } catch (e) {
+    console.warn("No se pudo guardar movimiento local:", e);
+  }
 }
 
 function jumpToAuthCard(mode) {
@@ -136,7 +190,6 @@ function setAuthMode(mode) {
 function showView(viewName) {
   if ((viewName === "dashboard" || viewName === "catalog") && !currentUser) {
     showView("auth");
-    showToast("Primero inicia sesión para acceder.");
     return;
   }
 
@@ -146,6 +199,7 @@ function showView(viewName) {
 
   document.getElementById(`view-${viewName}`).classList.remove("hidden");
   renderSessionUI();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function calculateLevel(points) {
@@ -156,24 +210,22 @@ function calculateLevel(points) {
 
 async function enterSessionWithData(existingData, payload) {
   currentUser = { ...existingData, ...payload };
-  await loadMovements();
+  saveLocalUser(currentUser);
   showView("dashboard");
+  await loadMovements();
 }
 
 async function handleAuthFormSubmit(e) {
   e.preventDefault();
-  if (!db) {
-    showToast("No se pudo conectar con la base de datos.");
-    return;
-  }
+  e.stopPropagation();
 
   const name = document.getElementById("input-name").value.trim();
   const email = document.getElementById("input-email").value.trim().toLowerCase();
   const password = document.getElementById("input-password").value;
   const whatsapp = document.getElementById("input-whatsapp").value.trim();
 
-  if (!email) {
-    showToast("Ingresa tu correo electrónico.");
+  if (!email || !email.includes("@")) {
+    showToast("Ingresa un correo electrónico válido.");
     return;
   }
   if (!password || password.length < 6) {
@@ -182,13 +234,24 @@ async function handleAuthFormSubmit(e) {
   }
 
   const userId = getUserDocId(email);
-  const userRef = doc(db, "participants", userId);
+  const localUsers = readLocalUsers();
+  let existingData = localUsers[userId] || {};
+
   const submitBtn = document.getElementById("btn-submit-auth");
   submitBtn.disabled = true;
 
   try {
-    const snap = await getDoc(userRef);
-    const existingData = snap.exists() ? snap.data() : {};
+    if (db) {
+      try {
+        const userRef = doc(db, "participants", userId);
+        const snap = await getDoc(userRef);
+        if (snap.exists()) {
+          existingData = { ...existingData, ...snap.data() };
+        }
+      } catch (readErr) {
+        console.warn("Lectura Firestore omitida o restringida:", readErr?.code || readErr);
+      }
+    }
 
     if (authMode === "register") {
       if (!name) {
@@ -196,12 +259,12 @@ async function handleAuthFormSubmit(e) {
         return;
       }
       if (!whatsapp || normalizePhone(whatsapp).length < 8) {
-        showToast("Ingresa un número de WhatsApp válido para registrarte.");
+        showToast("Ingresa un número de WhatsApp válido (mínimo 8 dígitos).");
         return;
       }
 
-      const existingPoints = existingData.points || 0;
-      const payload = {
+      const existingPoints = Number(existingData.points || 0);
+      const sessionPayload = {
         id: userId,
         name,
         email,
@@ -210,27 +273,48 @@ async function handleAuthFormSubmit(e) {
         profile: DEFAULT_PROFILE,
         provider: "email_password",
         points: existingPoints,
-        level: calculateLevel(existingPoints),
-        updatedAt: serverTimestamp(),
-        ...(snap.exists() ? {} : { createdAt: serverTimestamp() })
+        level: calculateLevel(existingPoints)
       };
 
-      await setDoc(userRef, payload, { merge: true });
-      await enterSessionWithData(existingData, payload);
-      showToast(`Registro completado. WhatsApp guardado para ${email}.`);
+      saveLocalUser(sessionPayload);
+
+      let savedCloud = false;
+      if (db) {
+        try {
+          const userRef = doc(db, "participants", userId);
+          await setDoc(
+            userRef,
+            {
+              ...sessionPayload,
+              updatedAt: serverTimestamp(),
+              createdAt: existingData.createdAt || serverTimestamp()
+            },
+            { merge: true }
+          );
+          savedCloud = true;
+        } catch (writeErr) {
+          console.error("Error guardando en Firestore:", writeErr);
+          showToast(`Guardado local (${writeErr?.code || "sin permiso en Firestore"}).`);
+        }
+      }
+
+      await enterSessionWithData(existingData, sessionPayload);
+      if (savedCloud) {
+        showToast(`Registro guardado y sesión iniciada (${email}).`);
+      }
       return;
     }
 
-    if (snap.exists() && existingData.password && existingData.password !== password) {
+    if (existingData.password && existingData.password !== password) {
       showToast("Contraseña incorrecta. Usa '¿Olvidaste tu contraseña?' para cambiarla.");
       return;
     }
 
-    const existingPoints = existingData.points || 0;
+    const existingPoints = Number(existingData.points || 0);
     const resolvedName = existingData.name || email.split("@")[0];
     const resolvedWhatsapp = existingData.whatsapp || "";
 
-    const payload = {
+    const sessionPayload = {
       id: userId,
       name: resolvedName,
       email,
@@ -239,17 +323,33 @@ async function handleAuthFormSubmit(e) {
       profile: DEFAULT_PROFILE,
       provider: existingData.provider || "email_password",
       points: existingPoints,
-      level: calculateLevel(existingPoints),
-      updatedAt: serverTimestamp(),
-      ...(snap.exists() ? {} : { createdAt: serverTimestamp() })
+      level: calculateLevel(existingPoints)
     };
 
-    await setDoc(userRef, payload, { merge: true });
-    await enterSessionWithData(existingData, payload);
+    saveLocalUser(sessionPayload);
+
+    if (db) {
+      try {
+        const userRef = doc(db, "participants", userId);
+        await setDoc(
+          userRef,
+          {
+            ...sessionPayload,
+            updatedAt: serverTimestamp(),
+            createdAt: existingData.createdAt || serverTimestamp()
+          },
+          { merge: true }
+        );
+      } catch (writeErr) {
+        console.warn("Error actualizando en Firestore:", writeErr?.code || writeErr);
+      }
+    }
+
+    await enterSessionWithData(existingData, sessionPayload);
     showToast(`Sesión iniciada (${email}).`);
   } catch (err) {
-    console.error("Error en autenticación:", err);
-    showToast("Error al conectar con Firestore.");
+    console.error("Error inesperado en autenticación:", err);
+    showToast(`Error: ${err?.code || "revisa los datos ingresados"}`);
   } finally {
     submitBtn.disabled = false;
   }
@@ -257,7 +357,7 @@ async function handleAuthFormSubmit(e) {
 
 async function handleRecoverySubmit(e) {
   e.preventDefault();
-  if (!db) return;
+  e.stopPropagation();
 
   const email = document.getElementById("rec-email").value.trim().toLowerCase();
   const whatsapp = document.getElementById("rec-whatsapp").value.trim();
@@ -277,18 +377,29 @@ async function handleRecoverySubmit(e) {
   }
 
   const userId = getUserDocId(email);
-  const userRef = doc(db, "participants", userId);
+  const localUsers = readLocalUsers();
+  let existingData = localUsers[userId] || null;
+
   const btn = document.getElementById("btn-submit-recovery");
   btn.disabled = true;
 
   try {
-    const snap = await getDoc(userRef);
-    if (!snap.exists()) {
+    if (db) {
+      try {
+        const snap = await getDoc(doc(db, "participants", userId));
+        if (snap.exists()) {
+          existingData = { ...(existingData || {}), ...snap.data() };
+        }
+      } catch (readErr) {
+        console.warn("Error leyendo cuenta en Firestore:", readErr?.code || readErr);
+      }
+    }
+
+    if (!existingData) {
       showToast("No se encontró ninguna cuenta registrada con ese correo.");
       return;
     }
 
-    const existingData = snap.data();
     if (existingData.whatsapp && normalizePhone(existingData.whatsapp) !== normalizePhone(whatsapp)) {
       showToast("El número de WhatsApp no coincide con el guardado en esta cuenta.");
       return;
@@ -296,13 +407,30 @@ async function handleRecoverySubmit(e) {
 
     const updatedPayload = {
       ...existingData,
+      id: userId,
+      email,
       whatsapp: existingData.whatsapp || whatsapp,
       password: newPassword,
-      profile: DEFAULT_PROFILE,
-      updatedAt: serverTimestamp()
+      profile: DEFAULT_PROFILE
     };
 
-    await setDoc(userRef, updatedPayload, { merge: true });
+    saveLocalUser(updatedPayload);
+
+    if (db) {
+      try {
+        await setDoc(
+          doc(db, "participants", userId),
+          {
+            ...updatedPayload,
+            updatedAt: serverTimestamp()
+          },
+          { merge: true }
+        );
+      } catch (writeErr) {
+        console.warn("Error guardando nueva contraseña en Firestore:", writeErr?.code || writeErr);
+      }
+    }
+
     document.getElementById("input-email").value = email;
     document.getElementById("input-password").value = newPassword;
     toggleRecoveryPanel(false);
@@ -317,8 +445,8 @@ async function handleRecoverySubmit(e) {
 }
 
 async function handleGoogleAuth() {
-  if (!auth || !db) {
-    showToast("Error de configuración de autenticación.");
+  if (!auth) {
+    showToast("Autenticación con Google no disponible en este momento.");
     return;
   }
 
@@ -331,14 +459,24 @@ async function handleGoogleAuth() {
     const fbUser = result.user;
     const cleanEmail = (fbUser.email || "").toLowerCase();
     const userId = getUserDocId(cleanEmail);
-    const userRef = doc(db, "participants", userId);
+    const localUsers = readLocalUsers();
+    let existingData = localUsers[userId] || {};
 
-    const snap = await getDoc(userRef);
-    const existingData = snap.exists() ? snap.data() : {};
-    const existingPoints = existingData.points || 0;
+    if (db) {
+      try {
+        const snap = await getDoc(doc(db, "participants", userId));
+        if (snap.exists()) {
+          existingData = { ...existingData, ...snap.data() };
+        }
+      } catch (readErr) {
+        console.warn("Error leyendo usuario Google:", readErr?.code || readErr);
+      }
+    }
+
+    const existingPoints = Number(existingData.points || 0);
     const inputWa = document.getElementById("input-whatsapp").value.trim();
 
-    const payload = {
+    const sessionPayload = {
       id: userId,
       name: document.getElementById("input-name").value.trim() || existingData.name || fbUser.displayName || cleanEmail.split("@")[0],
       email: cleanEmail,
@@ -346,13 +484,28 @@ async function handleGoogleAuth() {
       profile: DEFAULT_PROFILE,
       provider: "google",
       points: existingPoints,
-      level: calculateLevel(existingPoints),
-      updatedAt: serverTimestamp(),
-      ...(snap.exists() ? {} : { createdAt: serverTimestamp() })
+      level: calculateLevel(existingPoints)
     };
 
-    await setDoc(userRef, payload, { merge: true });
-    await enterSessionWithData(existingData, payload);
+    saveLocalUser(sessionPayload);
+
+    if (db) {
+      try {
+        await setDoc(
+          doc(db, "participants", userId),
+          {
+            ...sessionPayload,
+            updatedAt: serverTimestamp(),
+            createdAt: existingData.createdAt || serverTimestamp()
+          },
+          { merge: true }
+        );
+      } catch (writeErr) {
+        console.warn("Error guardando Google en Firestore:", writeErr?.code || writeErr);
+      }
+    }
+
+    await enterSessionWithData(existingData, sessionPayload);
     showToast(`Sesión iniciada con Google (${cleanEmail}).`);
   } catch (err) {
     console.error("Error con Google:", err);
@@ -375,7 +528,8 @@ function handleLogout() {
 
 async function handleTicketSubmit(e) {
   e.preventDefault();
-  if (!currentUser || !db) return;
+  e.stopPropagation();
+  if (!currentUser) return;
 
   const btn = document.getElementById("btn-save-ticket");
   btn.disabled = true;
@@ -390,38 +544,50 @@ async function handleTicketSubmit(e) {
     const fileName = fileInput.files[0] ? fileInput.files[0].name : "ticket.jpg";
 
     const earned = ptsPerUnit * qty;
-    const newPoints = (currentUser.points || 0) + earned;
+    const newPoints = Number(currentUser.points || 0) + earned;
     const newLevel = calculateLevel(newPoints);
 
-    await addDoc(collection(db, "tickets"), {
-      userId: currentUser.id,
-      email: currentUser.email,
-      whatsapp: currentUser.whatsapp || "",
-      profile: DEFAULT_PROFILE,
-      pdv,
-      product: productLabel,
-      quantity: qty,
-      pointsEarned: earned,
-      ticketFileName: fileName,
-      createdAt: serverTimestamp()
-    });
-
-    await addDoc(collection(db, "movements"), {
+    const movementRecord = {
       userId: currentUser.id,
       title: `${productLabel} (x${qty})`,
       subtitle: `PDV: ${pdv} • ${fileName}`,
-      pointsDelta: earned,
-      createdAt: serverTimestamp()
-    });
+      pointsDelta: earned
+    };
 
-    await updateDoc(doc(db, "participants", currentUser.id), {
-      points: newPoints,
-      level: newLevel,
-      updatedAt: serverTimestamp()
-    });
-
+    saveLocalMovement(currentUser.id, movementRecord);
     currentUser.points = newPoints;
     currentUser.level = newLevel;
+    saveLocalUser(currentUser);
+
+    if (db) {
+      try {
+        await addDoc(collection(db, "tickets"), {
+          userId: currentUser.id,
+          email: currentUser.email,
+          whatsapp: currentUser.whatsapp || "",
+          profile: DEFAULT_PROFILE,
+          pdv,
+          product: productLabel,
+          quantity: qty,
+          pointsEarned: earned,
+          ticketFileName: fileName,
+          createdAt: serverTimestamp()
+        });
+
+        await addDoc(collection(db, "movements"), {
+          ...movementRecord,
+          createdAt: serverTimestamp()
+        });
+
+        await updateDoc(doc(db, "participants", currentUser.id), {
+          points: newPoints,
+          level: newLevel,
+          updatedAt: serverTimestamp()
+        });
+      } catch (cloudErr) {
+        console.warn("Ticket guardado localmente, pendiente en nube:", cloudErr?.code || cloudErr);
+      }
+    }
 
     e.target.reset();
     document.getElementById("ticket-file-label").textContent = "Toca aquí para tomar o elegir la foto del ticket";
@@ -437,8 +603,8 @@ async function handleTicketSubmit(e) {
 }
 
 async function handleRedeem(rewardName, cost) {
-  if (!currentUser || !db) return;
-  const available = currentUser.points || 0;
+  if (!currentUser) return;
+  const available = Number(currentUser.points || 0);
 
   if (available < cost) {
     showToast(`Te faltan ${(cost - available).toLocaleString()} pts para "${rewardName}".`);
@@ -449,31 +615,43 @@ async function handleRedeem(rewardName, cost) {
     const newPoints = available - cost;
     const newLevel = calculateLevel(newPoints);
 
-    await addDoc(collection(db, "redemptions"), {
-      userId: currentUser.id,
-      email: currentUser.email,
-      whatsapp: currentUser.whatsapp || "",
-      rewardName,
-      pointsSpent: cost,
-      createdAt: serverTimestamp()
-    });
-
-    await addDoc(collection(db, "movements"), {
+    const movementRecord = {
       userId: currentUser.id,
       title: `Canje: ${rewardName}`,
       subtitle: "Canje solicitado en catálogo",
-      pointsDelta: -cost,
-      createdAt: serverTimestamp()
-    });
+      pointsDelta: -cost
+    };
 
-    await updateDoc(doc(db, "participants", currentUser.id), {
-      points: newPoints,
-      level: newLevel,
-      updatedAt: serverTimestamp()
-    });
-
+    saveLocalMovement(currentUser.id, movementRecord);
     currentUser.points = newPoints;
     currentUser.level = newLevel;
+    saveLocalUser(currentUser);
+
+    if (db) {
+      try {
+        await addDoc(collection(db, "redemptions"), {
+          userId: currentUser.id,
+          email: currentUser.email,
+          whatsapp: currentUser.whatsapp || "",
+          rewardName,
+          pointsSpent: cost,
+          createdAt: serverTimestamp()
+        });
+
+        await addDoc(collection(db, "movements"), {
+          ...movementRecord,
+          createdAt: serverTimestamp()
+        });
+
+        await updateDoc(doc(db, "participants", currentUser.id), {
+          points: newPoints,
+          level: newLevel,
+          updatedAt: serverTimestamp()
+        });
+      } catch (cloudErr) {
+        console.warn("Canje guardado localmente:", cloudErr?.code || cloudErr);
+      }
+    }
 
     renderSessionUI();
     await loadMovements();
@@ -485,42 +663,56 @@ async function handleRedeem(rewardName, cost) {
 }
 
 async function loadMovements() {
-  if (!currentUser || !db) return;
+  if (!currentUser) return;
   const list = document.getElementById("history-list");
   list.innerHTML = '<li class="empty-item">Cargando...</li>';
 
-  try {
-    const q = query(collection(db, "movements"), where("userId", "==", currentUser.id));
-    const snap = await getDocs(q);
-    const rows = [];
-    snap.forEach((d) => rows.push(d.data()));
+  let rows = readLocalMovements(currentUser.id);
 
-    rows.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  if (db) {
+    try {
+      const q = query(collection(db, "movements"), where("userId", "==", currentUser.id));
+      const snap = await getDocs(q);
+      const cloudRows = [];
+      snap.forEach((d) => {
+        const data = d.data();
+        cloudRows.push({
+          ...data,
+          ts: data.createdAt?.toMillis?.() || 0
+        });
+      });
 
-    if (!rows.length) {
-      list.innerHTML = '<li class="empty-item">Sin movimientos registrados todavía.</li>';
-      return;
+      if (cloudRows.length > 0) {
+        rows = cloudRows;
+      }
+    } catch (err) {
+      console.warn("Usando movimientos locales:", err?.code || err);
     }
-
-    list.innerHTML = "";
-    rows.slice(0, 8).forEach((item) => {
-      const li = document.createElement("li");
-      const positive = item.pointsDelta >= 0;
-      li.innerHTML = `
-        <div>
-          <strong>${item.title}</strong>
-          <small>${item.subtitle}</small>
-        </div>
-        <span class="${positive ? "pts-plus" : "pts-minus"}">
-          ${positive ? "+" : ""}${item.pointsDelta.toLocaleString()} pts
-        </span>
-      `;
-      list.appendChild(li);
-    });
-  } catch (err) {
-    console.error(err);
-    list.innerHTML = '<li class="empty-item">No se pudieron cargar movimientos.</li>';
   }
+
+  rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+  if (!rows.length) {
+    list.innerHTML = '<li class="empty-item">Sin movimientos registrados todavía.</li>';
+    return;
+  }
+
+  list.innerHTML = "";
+  rows.slice(0, 8).forEach((item) => {
+    const li = document.createElement("li");
+    const delta = Number(item.pointsDelta || 0);
+    const positive = delta >= 0;
+    li.innerHTML = `
+      <div>
+        <strong>${item.title}</strong>
+        <small>${item.subtitle}</small>
+      </div>
+      <span class="${positive ? "pts-plus" : "pts-minus"}">
+        ${positive ? "+" : ""}${delta.toLocaleString()} pts
+      </span>
+    `;
+    list.appendChild(li);
+  });
 }
 
 function renderSessionUI() {
@@ -531,7 +723,7 @@ function renderSessionUI() {
   if (!logged) return;
 
   const firstName = (currentUser.name || "Usuario").split(" ")[0];
-  const pts = currentUser.points || 0;
+  const pts = Number(currentUser.points || 0);
   const lvl = calculateLevel(pts);
   const nextGoal = pts < 4000 ? 4000 : pts < 10000 ? 10000 : 15000;
   const pct = Math.min(100, Math.round((pts / nextGoal) * 100));
@@ -553,7 +745,6 @@ function renderSessionUI() {
 function bindEvents() {
   document.getElementById("btn-brand-home").addEventListener("click", () => {
     showView(currentUser ? "dashboard" : "auth");
-    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
   document.getElementById("nav-btn-login").addEventListener("click", () => jumpToAuthCard("login"));
