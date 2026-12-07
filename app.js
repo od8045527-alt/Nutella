@@ -50,6 +50,7 @@ let authMode = "login";
 let movementFilter = "all";
 let currentUser = null;
 let previewObjectUrl = null;
+let compressedPhotoDataUrl = "";
 
 function showToast(msg) {
   const toast = document.getElementById("toast");
@@ -164,6 +165,37 @@ function saveLocalTicket(userId, ticketObj) {
   }
 }
 
+function compressImageFile(file, maxWidth = 1080, quality = 0.82) {
+  return new Promise((resolve) => {
+    if (!file || !file.type.startsWith("image/")) {
+      resolve("");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / (img.width || maxWidth));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round((img.width || maxWidth) * scale));
+        canvas.height = Math.max(1, Math.round((img.height || maxWidth) * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result || ""));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = () => resolve(String(reader.result || ""));
+      img.src = String(reader.result || "");
+    };
+    reader.onerror = () => resolve("");
+    reader.readAsDataURL(file);
+  });
+}
+
 function jumpToAuthCard(mode) {
   setAuthMode(mode);
   const card = document.getElementById("auth-card");
@@ -271,6 +303,7 @@ function clearTicketPhoto() {
   if (label) label.textContent = "Toca aquí para tomar o elegir la foto del ticket";
   if (img) img.removeAttribute("src");
   if (box) box.classList.add("hidden");
+  compressedPhotoDataUrl = "";
 
   if (previewObjectUrl) {
     URL.revokeObjectURL(previewObjectUrl);
@@ -278,7 +311,7 @@ function clearTicketPhoto() {
   }
 }
 
-function handleTicketFileChange(e) {
+async function handleTicketFileChange(e) {
   const file = e.target.files?.[0];
   const label = document.getElementById("ticket-file-label");
   const box = document.getElementById("ticket-preview-box");
@@ -299,6 +332,44 @@ function handleTicketFileChange(e) {
     previewObjectUrl = URL.createObjectURL(file);
     img.src = previewObjectUrl;
     box.classList.remove("hidden");
+    compressedPhotoDataUrl = await compressImageFile(file);
+  }
+}
+
+function openPhotoModal({ title, meta, fileName, photoUrl }) {
+  const modal = document.getElementById("photo-modal");
+  const titleEl = document.getElementById("photo-modal-title");
+  const metaEl = document.getElementById("photo-modal-meta");
+  const imgEl = document.getElementById("photo-modal-img");
+  const nameEl = document.getElementById("photo-modal-filename");
+
+  if (!modal || !imgEl) return;
+
+  titleEl.textContent = title || "Foto del Ticket";
+  metaEl.textContent = meta || "Comprobante de compra";
+  nameEl.textContent = fileName ? `Archivo: ${fileName}` : "";
+
+  if (photoUrl) {
+    imgEl.src = photoUrl;
+    imgEl.classList.remove("hidden");
+  } else {
+    imgEl.removeAttribute("src");
+    imgEl.classList.add("hidden");
+    nameEl.textContent = `Archivo: ${fileName || "No disponible en este dispositivo"}`;
+  }
+
+  modal.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+
+function closePhotoModal() {
+  const modal = document.getElementById("photo-modal");
+  const ticketsModal = document.getElementById("tickets-modal");
+  if (modal) {
+    modal.classList.add("hidden");
+  }
+  if (!ticketsModal || ticketsModal.classList.contains("hidden")) {
+    document.body.style.overflow = "";
   }
 }
 
@@ -314,8 +385,11 @@ function openTicketsModal() {
 
 function closeTicketsModal() {
   const modal = document.getElementById("tickets-modal");
+  const photoModal = document.getElementById("photo-modal");
   if (modal) {
     modal.classList.add("hidden");
+  }
+  if (!photoModal || photoModal.classList.contains("hidden")) {
     document.body.style.overflow = "";
   }
 }
@@ -335,6 +409,8 @@ function renderTicketsModalList(tickets) {
     item.className = "ticket-item-card";
     const folioText = tk.folio ? `Folio: ${tk.folio}` : `Ticket #${tickets.length - index}`;
     const dateText = tk.purchaseDate || formatDateShort(tk.ts);
+    const hasPhoto = Boolean(tk.photoDataUrl);
+
     item.innerHTML = `
       <div class="ticket-item-main">
         <strong>${tk.product} &times; ${tk.quantity}</strong>
@@ -343,9 +419,21 @@ function renderTicketsModalList(tickets) {
       </div>
       <div class="ticket-item-pts">
         <span>+${Number(tk.pointsEarned || 0).toLocaleString()} pts</span>
-        <small>Registrado</small>
+        ${hasPhoto ? '<button type="button" class="btn-view-photo js-open-ticket-photo">Ver foto</button>' : "<small>Sin foto</small>"}
       </div>
     `;
+
+    if (hasPhoto) {
+      item.querySelector(".js-open-ticket-photo")?.addEventListener("click", () => {
+        openPhotoModal({
+          title: `${tk.product} (x${tk.quantity})`,
+          meta: `PDV: ${tk.pdv}${dateText ? ` • Fecha: ${dateText}` : ""}`,
+          fileName: tk.ticketFileName,
+          photoUrl: tk.photoDataUrl
+        });
+      });
+    }
+
     container.appendChild(item);
   });
 }
@@ -661,6 +749,7 @@ async function handleGoogleAuth() {
 }
 
 function handleLogout() {
+  closePhotoModal();
   closeTicketsModal();
   currentUser = null;
   persistActiveSession(null);
@@ -683,7 +772,8 @@ async function handleTicketSubmit(e) {
   const folio = document.getElementById("ticket-folio").value.trim();
   const ticketDate = document.getElementById("ticket-date").value;
   const fileInput = document.getElementById("ticket-file");
-  const fileName = fileInput.files[0] ? fileInput.files[0].name : "sin foto";
+  const rawFile = fileInput.files?.[0];
+  const fileName = rawFile ? rawFile.name : "sin foto";
 
   if (!pdv) {
     showToast("Ingresa el punto de venta (PDV).");
@@ -697,6 +787,11 @@ async function handleTicketSubmit(e) {
   btn.disabled = true;
 
   try {
+    let photoDataUrl = compressedPhotoDataUrl;
+    if (!photoDataUrl && rawFile && rawFile.type.startsWith("image/")) {
+      photoDataUrl = await compressImageFile(rawFile);
+    }
+
     const earned = ptsPerUnit * qty;
     const newPoints = Number(currentUser.points || 0) + earned;
     const newLevel = calculateLevel(newPoints);
@@ -720,6 +815,7 @@ async function handleTicketSubmit(e) {
       purchaseDate: ticketDate || "",
       pointsEarned: earned,
       ticketFileName: fileName,
+      photoDataUrl,
       ts: nowTs
     };
 
@@ -729,6 +825,8 @@ async function handleTicketSubmit(e) {
       title: `${productLabel} (x${qty})`,
       subtitle: extraParts.join(" • "),
       pointsDelta: earned,
+      ticketFileName: fileName !== "sin foto" ? fileName : "",
+      photoDataUrl,
       ts: nowTs
     };
 
@@ -740,13 +838,16 @@ async function handleTicketSubmit(e) {
 
     if (db) {
       try {
+        const { photoDataUrl: _dropTicketPhoto, ...cloudTicket } = ticketRecord;
+        const { photoDataUrl: _dropMovePhoto, ...cloudMove } = movementRecord;
+
         await addDoc(collection(db, "tickets"), {
-          ...ticketRecord,
+          ...cloudTicket,
           createdAt: serverTimestamp()
         });
 
         await addDoc(collection(db, "movements"), {
-          ...movementRecord,
+          ...cloudMove,
           createdAt: serverTimestamp()
         });
 
@@ -861,22 +962,41 @@ function renderFilteredMovements(rows) {
     const li = document.createElement("li");
     const delta = Number(item.pointsDelta || 0);
     const positive = delta >= 0;
+    const hasPhoto = Boolean(item.photoDataUrl);
+
     li.innerHTML = `
       <div>
         <strong>${item.title}</strong>
         <small>${item.subtitle || ""}</small>
       </div>
-      <span class="${positive ? "pts-plus" : "pts-minus"}">
-        ${positive ? "+" : ""}${delta.toLocaleString()} pts
-      </span>
+      <div class="history-right">
+        <span class="${positive ? "pts-plus" : "pts-minus"}">
+          ${positive ? "+" : ""}${delta.toLocaleString()} pts
+        </span>
+        ${hasPhoto ? '<button type="button" class="btn-view-photo js-open-move-photo">Ver foto</button>' : ""}
+      </div>
     `;
+
+    if (hasPhoto) {
+      li.querySelector(".js-open-move-photo")?.addEventListener("click", () => {
+        openPhotoModal({
+          title: item.title,
+          meta: item.subtitle || "Foto del ticket",
+          fileName: item.ticketFileName,
+          photoUrl: item.photoDataUrl
+        });
+      });
+    }
+
     list.appendChild(li);
   });
 }
 
 async function loadTickets() {
   if (!currentUser) return;
-  let rows = readLocalTickets(currentUser.id);
+  const localRows = readLocalTickets(currentUser.id);
+  const localByTs = new Map(localRows.map((r) => [r.ts, r]));
+  let rows = [...localRows];
 
   if (db) {
     try {
@@ -885,9 +1005,14 @@ async function loadTickets() {
       const cloudRows = [];
       snap.forEach((d) => {
         const data = d.data();
+        const ts = data.createdAt?.toMillis?.() || data.ts || 0;
+        const matchedLocal = localByTs.get(ts) || localRows.find(
+          (lr) => lr.product === data.product && lr.pdv === data.pdv && Number(lr.pointsEarned) === Number(data.pointsEarned)
+        );
         cloudRows.push({
           ...data,
-          ts: data.createdAt?.toMillis?.() || data.ts || 0
+          photoDataUrl: data.photoDataUrl || matchedLocal?.photoDataUrl || "",
+          ts
         });
       });
 
@@ -913,7 +1038,9 @@ async function loadMovements() {
   const list = document.getElementById("history-list");
   list.innerHTML = '<li class="empty-item">Cargando...</li>';
 
-  let rows = readLocalMovements(currentUser.id);
+  const localRows = readLocalMovements(currentUser.id);
+  const localByTs = new Map(localRows.map((r) => [r.ts, r]));
+  let rows = [...localRows];
 
   if (db) {
     try {
@@ -922,9 +1049,15 @@ async function loadMovements() {
       const cloudRows = [];
       snap.forEach((d) => {
         const data = d.data();
+        const ts = data.createdAt?.toMillis?.() || data.ts || 0;
+        const matchedLocal = localByTs.get(ts) || localRows.find(
+          (lr) => lr.title === data.title && Number(lr.pointsDelta) === Number(data.pointsDelta)
+        );
         cloudRows.push({
           ...data,
-          ts: data.createdAt?.toMillis?.() || data.ts || 0
+          photoDataUrl: data.photoDataUrl || matchedLocal?.photoDataUrl || "",
+          ticketFileName: data.ticketFileName || matchedLocal?.ticketFileName || "",
+          ts
         });
       });
 
@@ -1028,6 +1161,22 @@ function bindEvents() {
   document.getElementById("btn-close-tickets-footer").addEventListener("click", closeTicketsModal);
   document.getElementById("tickets-modal").addEventListener("click", (e) => {
     if (e.target.id === "tickets-modal") closeTicketsModal();
+  });
+
+  document.getElementById("btn-close-photo-modal").addEventListener("click", closePhotoModal);
+  document.getElementById("btn-close-photo-footer").addEventListener("click", closePhotoModal);
+  document.getElementById("photo-modal").addEventListener("click", (e) => {
+    if (e.target.id === "photo-modal") closePhotoModal();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!document.getElementById("photo-modal").classList.contains("hidden")) {
+        closePhotoModal();
+      } else if (!document.getElementById("tickets-modal").classList.contains("hidden")) {
+        closeTicketsModal();
+      }
+    }
   });
 
   document.getElementById("ticket-dropzone").addEventListener("click", () => {
