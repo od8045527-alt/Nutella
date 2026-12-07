@@ -7,674 +7,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css" />
-  <style>
-    :root {
-      --nutella-red: #E30613;
-      --nutella-red-dark: #B5000A;
-      --nutella-black: #171717;
-      --nutella-brown: #4A2511;
-      --bg-cream: #FDFBF7;
-      --surface: #FFFFFF;
-      --border: #E5E0D8;
-      --text-main: #1C1C1C;
-      --text-muted: #66615A;
-      --radius: 14px;
-      --shadow: 0 12px 32px rgba(23, 23, 23, 0.08);
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-      background-color: var(--bg-cream);
-      color: var(--text-main);
-      line-height: 1.5;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .container {
-      max-width: 1120px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 0 20px;
-    }
-
-    .hidden { display: none !important; }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateY(18px) scale(0.99); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
-    }
-
-    .fade-in { animation: fadeIn 0.35s ease forwards; }
-    .slide-up { animation: slideUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-
-    .top-progress-track {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 4px;
-      background: rgba(227, 6, 19, 0.14);
-      z-index: 400;
-    }
-
-    .top-progress-bar {
-      height: 100%;
-      width: 25%;
-      background: linear-gradient(90deg, var(--nutella-red), #FF5A64);
-      transition: width 0.35s ease;
-    }
-
-    .navbar {
-      background: rgba(255, 255, 255, 0.96);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 200;
-    }
-
-    .nav-content {
-      height: 70px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .brand-logo {
-      background: none;
-      border: none;
-      cursor: pointer;
-      font-family: inherit;
-      font-weight: 800;
-      font-size: 1.6rem;
-      letter-spacing: -0.5px;
-      display: inline-flex;
-      align-items: baseline;
-      transition: transform 0.2s ease;
-    }
-
-    .brand-logo:hover { transform: scale(1.02); }
-    .logo-n { color: var(--nutella-black); }
-    .logo-utella { color: var(--nutella-red); }
-    .logo-sub {
-      font-size: 0.98rem;
-      font-weight: 600;
-      color: var(--nutella-brown);
-      margin-left: 6px;
-    }
-
-    .nav-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .profile-chip {
-      background: #F4EFE8;
-      color: var(--nutella-brown);
-      font-size: 0.78rem;
-      font-weight: 700;
-      padding: 6px 12px;
-      border-radius: 99px;
-    }
-
-    .btn {
-      border: none;
-      border-radius: 10px;
-      padding: 10px 18px;
-      font-family: inherit;
-      font-weight: 700;
-      font-size: 0.92rem;
-      cursor: pointer;
-      transition: transform 0.16s ease, background-color 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .btn:active:not(:disabled) { transform: scale(0.98); }
-    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-
-    .btn-primary {
-      background: var(--nutella-red);
-      color: #FFF;
-      box-shadow: 0 6px 16px rgba(227, 6, 19, 0.22);
-    }
-
-    .btn-primary:hover:not(:disabled) { background: var(--nutella-red-dark); }
-
-    .btn-outline {
-      background: transparent;
-      border: 1.5px solid var(--nutella-black);
-      color: var(--nutella-black);
-    }
-
-    .btn-outline:hover:not(:disabled) {
-      background: var(--nutella-black);
-      color: #FFF;
-    }
-
-    .btn-link {
-      background: none;
-      border: none;
-      font-family: inherit;
-      font-weight: 700;
-      font-size: 0.92rem;
-      color: var(--text-main);
-      cursor: pointer;
-    }
-
-    .btn-link:hover { color: var(--nutella-red); }
-    .btn-sm { padding: 8px 13px; font-size: 0.84rem; }
-    .btn-lg { padding: 13px 22px; font-size: 0.98rem; }
-    .btn-block { width: 100%; }
-
-    .auth-main {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      padding: 36px 0 56px;
-      background: radial-gradient(circle at top left, #FFF3F3 0%, var(--bg-cream) 58%);
-    }
-
-    .auth-layout {
-      display: grid;
-      grid-template-columns: 1fr 1.08fr;
-      gap: 36px;
-      align-items: center;
-    }
-
-    .badge {
-      display: inline-block;
-      background: rgba(227, 6, 19, 0.1);
-      color: var(--nutella-red);
-      font-weight: 800;
-      font-size: 0.78rem;
-      text-transform: uppercase;
-      letter-spacing: 0.7px;
-      padding: 6px 12px;
-      border-radius: 99px;
-      margin-bottom: 14px;
-    }
-
-    .auth-brand-panel h1 {
-      font-size: 2.35rem;
-      line-height: 1.15;
-      font-weight: 800;
-      margin-bottom: 14px;
-    }
-
-    .auth-brand-panel h1 span { color: var(--nutella-red); }
-
-    .auth-brand-panel > p {
-      color: var(--text-muted);
-      font-size: 1rem;
-      margin-bottom: 24px;
-      max-width: 480px;
-    }
-
-    .access-progress-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      box-shadow: var(--shadow);
-      margin-bottom: 20px;
-    }
-
-    .access-progress-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.88rem;
-      margin-bottom: 10px;
-    }
-
-    .access-progress-header strong { color: var(--nutella-red); }
-
-    .progress-track {
-      width: 100%;
-      height: 10px;
-      background: #EFECE6;
-      border-radius: 99px;
-      overflow: hidden;
-      margin-bottom: 8px;
-    }
-
-    .progress-fill {
-      height: 100%;
-      width: 25%;
-      background: linear-gradient(90deg, var(--nutella-red), #FF4D58);
-      border-radius: 99px;
-      transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .access-progress-card small {
-      color: var(--text-muted);
-      font-size: 0.82rem;
-    }
-
-    .mini-steps {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-    }
-
-    .mini-step {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-    }
-
-    .mini-step strong {
-      display: block;
-      font-size: 0.86rem;
-      margin-bottom: 3px;
-    }
-
-    .mini-step span {
-      display: block;
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
-
-    .auth-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 28px;
-      box-shadow: var(--shadow);
-    }
-
-    .auth-tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      background: #F4F1EC;
-      padding: 4px;
-      border-radius: 11px;
-      margin-bottom: 20px;
-    }
-
-    .auth-tab {
-      border: none;
-      background: transparent;
-      padding: 10px;
-      border-radius: 8px;
-      font-family: inherit;
-      font-weight: 700;
-      font-size: 0.9rem;
-      color: var(--text-muted);
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-
-    .auth-tab.active {
-      background: var(--surface);
-      color: var(--nutella-black);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-    }
-
-    .auth-header h2 {
-      font-size: 1.5rem;
-      font-weight: 800;
-      margin-bottom: 4px;
-    }
-
-    .auth-header p {
-      color: var(--text-muted);
-      font-size: 0.9rem;
-      margin-bottom: 18px;
-    }
-
-    .profile-switcher {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
-    .profile-option {
-      border: 1.5px solid var(--border);
-      background: var(--bg-cream);
-      border-radius: 10px;
-      padding: 10px 12px;
-      text-align: left;
-      cursor: pointer;
-      font-family: inherit;
-      transition: all 0.2s ease;
-    }
-
-    .profile-option:hover { border-color: var(--nutella-red); }
-    .profile-option.active {
-      border-color: var(--nutella-red);
-      background: #FFF5F5;
-    }
-
-    .profile-title {
-      display: block;
-      font-weight: 800;
-      font-size: 0.88rem;
-      color: var(--nutella-black);
-    }
-
-    .profile-option small {
-      display: block;
-      font-size: 0.76rem;
-      color: var(--text-muted);
-    }
-
-    .social-row {
-      margin-top: 14px;
-    }
-
-    .btn-social {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1.5px solid var(--border);
-      background: var(--surface);
-      color: var(--text-main);
-      font-family: inherit;
-      font-weight: 700;
-      font-size: 0.88rem;
-      cursor: pointer;
-      transition: transform 0.16s ease, border-color 0.2s ease, background-color 0.2s ease;
-    }
-
-    .btn-social:hover {
-      border-color: var(--nutella-black);
-      background: #FAF8F5;
-    }
-
-    .btn-social:active { transform: scale(0.98); }
-
-    .social-icon {
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.78rem;
-      font-weight: 800;
-    }
-
-    .google-badge { background: #FEE2E2; color: var(--nutella-red); }
-
-    .divider-line {
-      position: relative;
-      text-align: center;
-      margin: 18px 0;
-    }
-
-    .divider-line::before {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 0;
-      right: 0;
-      height: 1px;
-      background: var(--border);
-    }
-
-    .divider-line span {
-      position: relative;
-      background: var(--surface);
-      padding: 0 12px;
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      font-weight: 600;
-    }
-
-    .form-group { margin-bottom: 14px; }
-    .form-row { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
-
-    label {
-      display: block;
-      font-size: 0.84rem;
-      font-weight: 700;
-      margin-bottom: 6px;
-    }
-
-    input, select {
-      width: 100%;
-      padding: 10px 13px;
-      border: 1.5px solid var(--border);
-      border-radius: 9px;
-      font-family: inherit;
-      font-size: 0.94rem;
-      background: #FFF;
-      transition: border-color 0.2s ease;
-    }
-
-    input:focus, select:focus {
-      outline: none;
-      border-color: var(--nutella-red);
-    }
-
-    .section-pad { flex: 1; padding: 36px 0 60px; }
-
-    .welcome-banner {
-      background: var(--nutella-black);
-      color: #FFF;
-      border-radius: 16px;
-      padding: 26px 30px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 20px;
-      flex-wrap: wrap;
-      margin-bottom: 20px;
-    }
-
-    .banner-tag {
-      display: inline-block;
-      background: rgba(255, 255, 255, 0.14);
-      padding: 4px 10px;
-      border-radius: 99px;
-      font-size: 0.76rem;
-      font-weight: 700;
-      margin-bottom: 8px;
-    }
-
-    .welcome-banner p { color: #D6D1C9; font-size: 0.9rem; }
-
-    .stats-box {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      background: rgba(255, 255, 255, 0.08);
-      padding: 14px 22px;
-      border-radius: 12px;
-    }
-
-    .stat span { display: block; font-size: 0.78rem; color: #D6D1C9; }
-    .stat strong { font-size: 1.35rem; }
-    .text-red { color: #FF5A64; }
-
-    .stat-sep {
-      width: 1px;
-      height: 34px;
-      background: rgba(255, 255, 255, 0.2);
-    }
-
-    .level-progress-card { margin-bottom: 24px; }
-
-    .level-progress-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.88rem;
-      margin-bottom: 10px;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .dashboard-grid {
-      display: grid;
-      grid-template-columns: 1.1fr 0.9fr;
-      gap: 24px;
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 24px;
-      box-shadow: var(--shadow);
-    }
-
-    .card h3 { margin-bottom: 4px; }
-    .card-desc { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px; }
-
-    .file-drop {
-      border: 2px dashed #CFC9BE;
-      border-radius: 10px;
-      padding: 18px;
-      text-align: center;
-      cursor: pointer;
-      color: var(--text-muted);
-      font-size: 0.88rem;
-      transition: border-color 0.2s ease, color 0.2s ease;
-    }
-
-    .file-drop:hover {
-      border-color: var(--nutella-red);
-      color: var(--nutella-red);
-    }
-
-    .card-header-flex {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-
-    .history-list { list-style: none; }
-
-    .history-list li {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 12px 0;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .history-list li:last-child { border-bottom: none; }
-    .history-list strong { display: block; font-size: 0.92rem; }
-    .history-list small { color: var(--text-muted); font-size: 0.8rem; }
-    .pts-plus { font-weight: 800; color: #15803D; }
-    .pts-minus { font-weight: 800; color: var(--nutella-red); }
-    .empty-item { color: var(--text-muted); font-size: 0.88rem; justify-content: center !important; }
-
-    .catalog-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-
-    .points-pill {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      padding: 10px 18px;
-      border-radius: 99px;
-    }
-
-    .points-pill strong { color: var(--nutella-red); }
-
-    .catalog-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 22px;
-    }
-
-    .reward-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      box-shadow: var(--shadow);
-      transition: transform 0.2s ease;
-    }
-
-    .reward-card:hover { transform: translateY(-3px); }
-
-    .tier-tag {
-      display: inline-block;
-      font-size: 0.74rem;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 6px;
-      margin-bottom: 12px;
-      width: fit-content;
-    }
-
-    .tier-1 { background: #F3EFEA; color: var(--nutella-brown); }
-    .tier-2 { background: #FEF2F2; color: var(--nutella-red); }
-    .tier-3 { background: var(--nutella-black); color: #FFF; }
-
-    .reward-card h3 { margin-bottom: 6px; }
-    .reward-card p { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 18px; }
-
-    .reward-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-    }
-
-    .cost { font-weight: 800; }
-
-    .toast {
-      position: fixed;
-      bottom: 22px;
-      right: 22px;
-      background: var(--nutella-black);
-      color: #FFF;
-      padding: 13px 18px;
-      border-radius: 10px;
-      border-left: 4px solid var(--nutella-red);
-      box-shadow: var(--shadow);
-      font-size: 0.88rem;
-      font-weight: 600;
-      z-index: 500;
-      animation: slideUp 0.25s ease;
-    }
-
-    .footer {
-      border-top: 1px solid var(--border);
-      padding: 20px 0;
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 0.84rem;
-    }
-
-    @media (max-width: 900px) {
-      .auth-layout, .dashboard-grid, .catalog-grid, .mini-steps {
-        grid-template-columns: 1fr;
-      }
-      .auth-brand-panel h1 { font-size: 1.9rem; }
-    }
-  </style>
 </head>
 <body>
 
@@ -709,24 +41,24 @@
         <span class="badge">Nutella Contigo • Plan de Lealtad</span>
         <h1>Tu lealtad tiene <span>grandes recompensas</span></h1>
         <p>
-          Inicia sesión o regístrate con tu correo, contraseña y WhatsApp, o elige tu cuenta de Google.
+          Inicia sesión con tu correo y contraseña, o regístrate guardando tu WhatsApp desde el primer día.
         </p>
 
         <div class="access-progress-card">
           <div class="access-progress-header">
-            <span id="step-indicator-text">Paso 1 de 1 • Datos de acceso</span>
-            <strong id="step-percent-text">33%</strong>
+            <span id="step-indicator-text">Paso 1 de 2 • Credenciales de acceso</span>
+            <strong id="step-percent-text">35%</strong>
           </div>
           <div class="progress-track">
-            <div class="progress-fill" id="auth-step-progress" style="width: 33%;"></div>
+            <div class="progress-fill" id="auth-step-progress" style="width: 35%;"></div>
           </div>
-          <small id="step-helper-text">Completa tu correo, contraseña y WhatsApp para entrar.</small>
+          <small id="step-helper-text">Ingresa tu correo y contraseña para entrar.</small>
         </div>
 
         <div class="mini-steps">
           <div class="mini-step">
-            <strong>1. Cuenta rápida</strong>
-            <span>Correo, contraseña y WhatsApp</span>
+            <strong>1. Acceso rápido</strong>
+            <span>WhatsApp solo en registro o recuperación</span>
           </div>
           <div class="mini-step">
             <strong>2. Registra tickets</strong>
@@ -751,7 +83,7 @@
 
         <div class="auth-header">
           <h2 id="auth-heading">Iniciar Sesión</h2>
-          <p id="auth-subheading">Elige tu cuenta de Google o entra con correo, contraseña y WhatsApp.</p>
+          <p id="auth-subheading">Ingresa tu correo y contraseña o continúa con Google.</p>
         </div>
 
         <div class="form-group">
@@ -776,32 +108,74 @@
         </div>
 
         <div class="divider-line">
-          <span>o continúa con correo y contraseña</span>
+          <span id="divider-label">o entra con correo y contraseña</span>
         </div>
 
+        <!-- FORMULARIO PRINCIPAL (LOGIN / REGISTRO) -->
         <form id="auth-form" novalidate>
           <div class="form-group hidden" id="name-group">
             <label for="input-name">Nombre completo</label>
-            <input type="text" id="input-name" placeholder="Ej. Karina López" />
+            <input type="text" id="input-name" placeholder="Ej. Karina López" autocomplete="name" />
           </div>
 
           <div class="form-group">
             <label for="input-email">Correo electrónico</label>
-            <input type="email" id="input-email" placeholder="nombre@correo.com" required />
+            <input type="email" id="input-email" placeholder="nombre@correo.com" autocomplete="email" required />
           </div>
 
           <div class="form-group">
-            <label for="input-password">Contraseña</label>
-            <input type="password" id="input-password" placeholder="Mínimo 6 caracteres" required />
+            <div class="label-row">
+              <label for="input-password">Contraseña</label>
+              <button type="button" class="inline-action-link" id="btn-open-recovery">
+                ¿Olvidaste tu contraseña?
+              </button>
+            </div>
+            <input type="password" id="input-password" placeholder="Mínimo 6 caracteres" autocomplete="current-password" required />
           </div>
 
-          <div class="form-group">
-            <label for="input-whatsapp">Número de WhatsApp (código de país + número)</label>
-            <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" required />
+          <!-- SOLO VISIBLE EN MODO REGISTRO -->
+          <div class="form-group hidden" id="whatsapp-group">
+            <label for="input-whatsapp">Número de WhatsApp (solo para registro)</label>
+            <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" autocomplete="tel" />
+            <small class="field-hint">
+              Quedará guardado en tu cuenta; no volverá a pedirse al iniciar sesión.
+            </small>
           </div>
 
           <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-submit-auth">
             Iniciar Sesión
+          </button>
+        </form>
+
+        <!-- PANEL DE RECUPERACIÓN SI SE OLVIDA LA CONTRASEÑA -->
+        <form id="recovery-form" class="recovery-box hidden" novalidate>
+          <div class="recovery-header">
+            <h3>Recuperar contraseña</h3>
+            <button type="button" class="inline-action-link" id="btn-back-to-login">
+              Volver a iniciar sesión
+            </button>
+          </div>
+          <p class="recovery-desc">
+            Verifica tu correo y el número de WhatsApp registrado para asignar una nueva contraseña.
+          </p>
+
+          <div class="form-group">
+            <label for="rec-email">Correo registrado</label>
+            <input type="email" id="rec-email" placeholder="nombre@correo.com" required />
+          </div>
+
+          <div class="form-group">
+            <label for="rec-whatsapp">Número de WhatsApp registrado</label>
+            <input type="tel" id="rec-whatsapp" placeholder="+52 55 1234 5678" required />
+          </div>
+
+          <div class="form-group">
+            <label for="rec-new-password">Nueva contraseña</label>
+            <input type="password" id="rec-new-password" placeholder="Mínimo 6 caracteres" required />
+          </div>
+
+          <button type="submit" class="btn btn-secondary btn-block" id="btn-submit-recovery">
+            Actualizar contraseña y entrar
           </button>
         </form>
       </section>
@@ -814,7 +188,7 @@
         <div>
           <span class="banner-tag" id="dash-profile-tag">Perfil: Participante</span>
           <h2 id="dash-greeting">¡Hola!</h2>
-          <p id="dash-contact-info">Correo y WhatsApp registrados</p>
+          <p id="dash-contact-info">Sesión activa</p>
         </div>
         <div class="stats-box">
           <div class="stat">
