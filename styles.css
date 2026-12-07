@@ -753,11 +753,38 @@ input:focus, select:focus {
 .history-list li:last-child { border-bottom: none; }
 .history-list strong { display: block; font-size: 0.92rem; }
 .history-list small { display: block; color: var(--text-muted); font-size: 0.78rem; }
+
+.history-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.btn-view-photo {
+  background: #FEF2F2;
+  border: 1px solid rgba(227, 6, 19, 0.25);
+  color: var(--nutella-red);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-view-photo:hover {
+  background: var(--nutella-red);
+  color: #FFF;
+}
+
 .pts-plus { font-weight: 800; color: #15803D; white-space: nowrap; }
 .pts-minus { font-weight: 800; color: var(--nutella-red); white-space: nowrap; }
 .empty-item { color: var(--text-muted); font-size: 0.88rem; justify-content: center !important; }
 
-/* VENTANA EMERGENTE (MODAL) DE TICKETS */
+/* VENTANAS EMERGENTES (MODALES) */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -768,6 +795,10 @@ input:focus, select:focus {
   justify-content: center;
   padding: 16px;
   z-index: 700;
+}
+
+.photo-modal-backdrop {
+  z-index: 760;
 }
 
 .modal-dialog {
@@ -781,6 +812,10 @@ input:focus, select:focus {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.photo-modal-dialog {
+  max-width: 540px;
 }
 
 .modal-header {
@@ -831,6 +866,26 @@ input:focus, select:focus {
   gap: 12px;
 }
 
+.photo-modal-body {
+  align-items: center;
+  text-align: center;
+}
+
+.photo-modal-img {
+  width: 100%;
+  max-height: 54dvh;
+  object-fit: contain;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #141414;
+}
+
+.photo-modal-caption {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
 .ticket-item-card {
   border: 1px solid var(--border);
   background: #FCFBF8;
@@ -856,6 +911,10 @@ input:focus, select:focus {
 
 .ticket-item-pts {
   text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -864,11 +923,6 @@ input:focus, select:focus {
   font-weight: 800;
   color: #15803D;
   font-size: 0.92rem;
-}
-
-.ticket-item-pts small {
-  color: var(--text-muted);
-  font-size: 0.74rem;
 }
 
 .empty-modal-msg {
@@ -1045,6 +1099,7 @@ input:focus, select:focus {
 
   .ticket-item-pts {
     text-align: left;
+    align-items: flex-start;
   }
 
   .nav-actions .btn-sm {
