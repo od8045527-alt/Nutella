@@ -236,7 +236,7 @@ body {
 }
 
 .btn-link:hover { color: var(--nutella-red); }
-.btn-sm { padding: 7px 11px; min-height: 36px; font-size: 0.8rem; border-radius: 9px; }
+.btn-sm { padding: 7px 12px; min-height: 36px; font-size: 0.8rem; border-radius: 9px; }
 .btn-lg { padding: 13px 22px; min-height: 46px; font-size: 0.98rem; }
 .btn-block { width: 100%; }
 
@@ -466,7 +466,7 @@ body {
 }
 
 .form-group { margin-bottom: 14px; }
-.form-row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
+.form-row { display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; }
 
 .label-row {
   display: flex;
@@ -627,13 +627,20 @@ input:focus, select:focus {
 .quick-summary-strip {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
   font-size: 0.84rem;
   color: var(--text-muted);
+}
+
+.summary-counters {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
 .quick-summary-strip strong {
@@ -750,6 +757,136 @@ input:focus, select:focus {
 .pts-minus { font-weight: 800; color: var(--nutella-red); white-space: nowrap; }
 .empty-item { color: var(--text-muted); font-size: 0.88rem; justify-content: center !important; }
 
+/* VENTANA EMERGENTE (MODAL) DE TICKETS */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 23, 23, 0.58);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 700;
+}
+
+.modal-dialog {
+  width: 100%;
+  max-width: 620px;
+  max-height: 86dvh;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-header {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.modal-header h3 {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.modal-subtitle {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.modal-close-btn {
+  background: #F4F1EC;
+  border: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--text-main);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.modal-close-btn:hover {
+  background: #E6E0D6;
+}
+
+.modal-body {
+  padding: 16px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ticket-item-card {
+  border: 1px solid var(--border);
+  background: #FCFBF8;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ticket-item-main strong {
+  display: block;
+  font-size: 0.94rem;
+  color: var(--text-main);
+}
+
+.ticket-item-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.ticket-item-pts {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.ticket-item-pts span {
+  display: block;
+  font-weight: 800;
+  color: #15803D;
+  font-size: 0.92rem;
+}
+
+.ticket-item-pts small {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.empty-modal-msg {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  padding: 28px 12px;
+}
+
+.modal-footer {
+  padding: 12px 22px;
+  border-top: 1px solid var(--border);
+  background: #FAF8F5;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* CATÁLOGO */
 .catalog-header {
   display: flex;
   justify-content: space-between;
@@ -841,7 +978,7 @@ input:focus, select:focus {
   box-shadow: var(--shadow);
   font-size: 0.88rem;
   font-weight: 600;
-  z-index: 500;
+  z-index: 800;
   animation: slideUp 0.25s ease;
 }
 
@@ -900,6 +1037,14 @@ input:focus, select:focus {
 
   .form-row {
     grid-template-columns: 1fr;
+  }
+
+  .ticket-item-card {
+    flex-direction: column;
+  }
+
+  .ticket-item-pts {
+    text-align: left;
   }
 
   .nav-actions .btn-sm {
