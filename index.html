@@ -52,7 +52,6 @@
         idx++;
       }, 200);
 
-      // Respaldo absoluto: nunca se queda bloqueado
       setTimeout(() => {
         if (splash) splash.classList.add("splash-done");
       }, 1500);
@@ -71,8 +70,7 @@
         <button type="button" class="btn btn-primary btn-sm" id="nav-btn-register">Registrarse</button>
       </nav>
 
-      <nav class="nav-actions hidden" id="nav-session" aria-label="Navegación de sesión">
-        <span class="profile-chip" id="nav-profile-badge">Participante</span>
+      <nav class="nav-actions hidden" id="nav-session" aria-label="Navegación principal">
         <button type="button" class="btn-link" id="nav-btn-dashboard">Panel</button>
         <button type="button" class="btn-link" id="nav-btn-catalog">Catálogo</button>
         <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout">Salir</button>
@@ -168,7 +166,7 @@
             <label for="input-whatsapp">Número de WhatsApp</label>
             <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" autocomplete="tel" />
             <small class="field-hint">
-              Se guarda en tu perfil para futuros accesos o recuperación de contraseña.
+              Se guarda en tu cuenta para futuros accesos o recuperación de contraseña.
             </small>
           </div>
 
@@ -211,11 +209,12 @@
     </div>
   </main>
 
+  <!-- PANTALLA PRINCIPAL DEL USUARIO -->
   <section id="view-dashboard" class="hidden section-pad fade-in">
     <div class="container">
       <div class="welcome-banner">
         <div>
-          <span class="banner-tag" id="dash-profile-tag">Perfil: Participante</span>
+          <span class="banner-tag" id="dash-status-tag">Plan Activo • Nutella Contigo</span>
           <h2 id="dash-greeting">¡Hola!</h2>
           <p id="dash-contact-info">Sesión activa</p>
         </div>
@@ -234,23 +233,28 @@
 
       <div class="card level-progress-card">
         <div class="level-progress-top">
-          <strong>Progreso de puntos</strong>
+          <strong id="dash-next-level-title">Progreso al siguiente nivel</strong>
           <span id="dash-progress-label">0 / 4,000 pts (0%)</span>
         </div>
         <div class="progress-track">
           <div class="progress-fill" id="dash-points-bar" style="width: 0%;"></div>
+        </div>
+        <div class="quick-summary-strip">
+          <span>Tickets sumados: <strong id="dash-tickets-count">0</strong></span>
+          <span>Canjes realizados: <strong id="dash-redeems-count">0</strong></span>
         </div>
       </div>
 
       <div class="dashboard-grid">
         <div class="card">
           <h3>Registrar Ticket de Compra</h3>
-          <p class="card-desc">Captura el PDV, producto Nutella, cantidad y foto del ticket.</p>
-          <form id="ticket-form">
+          <p class="card-desc">Captura el PDV, producto Nutella, cantidad, folio/fecha y foto del ticket.</p>
+          <form id="ticket-form" novalidate>
             <div class="form-group">
               <label for="ticket-pdv">Punto de Venta (PDV)</label>
               <input type="text" id="ticket-pdv" placeholder="Ej. Chedraui, HEB, Casa Ley, Tienda local" required />
             </div>
+
             <div class="form-row">
               <div class="form-group">
                 <label for="ticket-product">Producto Nutella</label>
@@ -266,13 +270,32 @@
                 <input type="number" id="ticket-qty" min="1" max="50" value="1" required />
               </div>
             </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ticket-folio">Folio o referencia (opcional)</label>
+                <input type="text" id="ticket-folio" placeholder="Ej. TK-8842" />
+              </div>
+              <div class="form-group">
+                <label for="ticket-date">Fecha de compra</label>
+                <input type="date" id="ticket-date" />
+              </div>
+            </div>
+
             <div class="form-group">
               <label class="group-label">Foto del ticket</label>
               <div class="file-drop" id="ticket-dropzone">
-                <input type="file" id="ticket-file" accept="image/*" hidden required />
+                <input type="file" id="ticket-file" accept="image/*" hidden />
                 <span id="ticket-file-label">Toca aquí para tomar o elegir la foto del ticket</span>
               </div>
+              <div class="ticket-preview-box hidden" id="ticket-preview-box">
+                <img id="ticket-preview-img" alt="Vista previa del ticket" />
+                <button type="button" class="inline-action-link" id="btn-clear-ticket-img">
+                  Quitar foto
+                </button>
+              </div>
             </div>
+
             <button type="submit" class="btn btn-primary btn-block" id="btn-save-ticket">
               Guardar Ticket y Sumar Puntos
             </button>
@@ -284,6 +307,13 @@
             <h3>Movimientos Recientes</h3>
             <button type="button" class="btn-link" id="btn-go-catalog">Ver Catálogo &rarr;</button>
           </div>
+
+          <div class="filter-pills" role="group" aria-label="Filtrar movimientos">
+            <button type="button" class="filter-pill active" data-filter="all">Todos</button>
+            <button type="button" class="filter-pill" data-filter="earned">Tickets (+)</button>
+            <button type="button" class="filter-pill" data-filter="spent">Canjes (-)</button>
+          </div>
+
           <ul class="history-list" id="history-list">
             <li class="empty-item">Sin movimientos registrados todavía.</li>
           </ul>
@@ -292,12 +322,13 @@
     </div>
   </section>
 
+  <!-- CATÁLOGO DE PREMIOS -->
   <section id="view-catalog" class="hidden section-pad fade-in">
     <div class="container">
       <div class="catalog-header">
         <div>
           <h2>Catálogo de Premios</h2>
-          <p>Canjea tus puntos según tu nivel y etapa en el plan.</p>
+          <p>Canjea tus puntos acumulados por recompensas del plan.</p>
         </div>
         <div class="points-pill">
           Saldo: <strong id="catalog-points">0 pts</strong>
@@ -305,39 +336,54 @@
       </div>
 
       <div class="catalog-grid">
-        <article class="reward-card">
-          <span class="tier-tag tier-1">1 a 3 Meses • Promocionales</span>
-          <h3>Kit Desayuno Nutella</h3>
-          <p>Espátula oficial y taza de edición especial Nutella Contigo.</p>
-          <div class="reward-footer">
-            <span class="cost">2,500 pts</span>
-            <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Kit Desayuno Nutella" data-cost="2500">
-              Canjear
-            </button>
+        <article class="reward-card" data-cost="2500">
+          <div>
+            <span class="tier-tag tier-1">1 a 3 Meses • Promocionales</span>
+            <h3>Kit Desayuno Nutella</h3>
+            <p>Espátula oficial y taza de edición especial Nutella Contigo.</p>
+          </div>
+          <div>
+            <p class="reward-status-note" id="note-2500"></p>
+            <div class="reward-footer">
+              <span class="cost">2,500 pts</span>
+              <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Kit Desayuno Nutella" data-cost="2500">
+                Canjear
+              </button>
+            </div>
           </div>
         </article>
 
-        <article class="reward-card">
-          <span class="tier-tag tier-2">4 a 9 Meses • Producto / Incentivos</span>
-          <h3>Tarjeta de Regalo $500 MXN</h3>
-          <p>Tarjeta de incentivo o monedero electrónico en tiendas participantes.</p>
-          <div class="reward-footer">
-            <span class="cost">5,500 pts</span>
-            <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Tarjeta de Regalo $500 MXN" data-cost="5500">
-              Canjear
-            </button>
+        <article class="reward-card" data-cost="5500">
+          <div>
+            <span class="tier-tag tier-2">4 a 9 Meses • Producto / Incentivos</span>
+            <h3>Tarjeta de Regalo $500 MXN</h3>
+            <p>Tarjeta de incentivo o monedero electrónico en tiendas participantes.</p>
+          </div>
+          <div>
+            <p class="reward-status-note" id="note-5500"></p>
+            <div class="reward-footer">
+              <span class="cost">5,500 pts</span>
+              <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Tarjeta de Regalo $500 MXN" data-cost="5500">
+                Canjear
+              </button>
+            </div>
           </div>
         </article>
 
-        <article class="reward-card">
-          <span class="tier-tag tier-3">10 a 12 Meses • Premios Top</span>
-          <h3>Escapada Familiar 4D / 3N</h3>
-          <p>Paquete de viaje 4 días y 3 noches o experiencia familiar.</p>
-          <div class="reward-footer">
-            <span class="cost">15,000 pts</span>
-            <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Escapada Familiar 4D / 3N" data-cost="15000">
-              Canjear
-            </button>
+        <article class="reward-card" data-cost="15000">
+          <div>
+            <span class="tier-tag tier-3">10 a 12 Meses • Premios Top</span>
+            <h3>Escapada Familiar 4D / 3N</h3>
+            <p>Paquete de viaje 4 días y 3 noches o experiencia familiar.</p>
+          </div>
+          <div>
+            <p class="reward-status-note" id="note-15000"></p>
+            <div class="reward-footer">
+              <span class="cost">15,000 pts</span>
+              <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Escapada Familiar 4D / 3N" data-cost="15000">
+                Canjear
+              </button>
+            </div>
           </div>
         </article>
       </div>
