@@ -351,6 +351,32 @@
     </div>
   </div>
 
+  <!-- VENTANA EMERGENTE (MODAL) PARA VER FOTO DEL TICKET -->
+  <div class="modal-backdrop photo-modal-backdrop hidden" id="photo-modal" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
+    <div class="modal-dialog photo-modal-dialog slide-up">
+      <div class="modal-header">
+        <div>
+          <h3 id="photo-modal-title">Foto del Ticket</h3>
+          <p class="modal-subtitle" id="photo-modal-meta">Comprobante de compra</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btn-close-photo-modal" aria-label="Cerrar foto">
+          &times;
+        </button>
+      </div>
+
+      <div class="modal-body photo-modal-body">
+        <img id="photo-modal-img" class="photo-modal-img" alt="Foto ampliada del ticket" />
+        <p class="photo-modal-caption" id="photo-modal-filename"></p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-close-photo-footer">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- CATÁLOGO DE PREMIOS -->
   <section id="view-catalog" class="hidden section-pad fade-in">
     <div class="container">
