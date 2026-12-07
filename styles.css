@@ -141,14 +141,6 @@ body {
 
 .btn-primary:hover:not(:disabled) { background: var(--nutella-red-dark); }
 
-.btn-secondary {
-  background: var(--nutella-black);
-  color: #FFF;
-  white-space: nowrap;
-}
-
-.btn-secondary:hover:not(:disabled) { background: #2E2E2E; }
-
 .btn-outline {
   background: transparent;
   border: 1.5px solid var(--nutella-black);
@@ -460,25 +452,6 @@ input, select {
 input:focus, select:focus {
   outline: none;
   border-color: var(--nutella-red);
-}
-
-.input-action-row { display: flex; gap: 8px; }
-
-.field-hint {
-  display: block;
-  margin-top: 6px;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.field-hint.sent {
-  color: #15803D;
-  font-weight: 700;
-}
-
-.field-hint.error {
-  color: var(--nutella-red);
-  font-weight: 700;
 }
 
 .section-pad { flex: 1; padding: 36px 0 60px; }
