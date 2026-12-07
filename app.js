@@ -10,6 +10,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
   collection,
   addDoc,
   query,
@@ -44,6 +45,7 @@ const DEFAULT_PROFILE = "participante";
 const LOCAL_USERS_KEY = "nutella_contigo_users_v1";
 const LOCAL_MOVES_KEY = "nutella_contigo_moves_v1";
 const LOCAL_TICKETS_KEY = "nutella_contigo_tickets_v1";
+const LOCAL_REDEEMS_KEY = "nutella_contigo_redeems_v1";
 const SESSION_USER_KEY = "nutella_contigo_active_user_v1";
 
 let authMode = "login";
@@ -53,6 +55,10 @@ let pendingRedeem = null;
 let previewObjectUrl = null;
 let compressedPhotoDataUrl = "";
 let confettiTimer = null;
+
+function isAdminUser(user) {
+  return String(user?.profile || "").trim().toLowerCase() === "admin";
+}
 
 function showToast(msg) {
   const toast = document.getElementById("toast");
@@ -157,19 +163,24 @@ function readLocalMovements(userId) {
   }
 }
 
-function saveLocalMovement(userId, movement) {
+function writeLocalMovements(userId, list) {
   try {
     const all = JSON.parse(localStorage.getItem(LOCAL_MOVES_KEY) || "{}");
-    const list = Array.isArray(all[userId]) ? all[userId] : [];
-    list.unshift({
-      ...movement,
-      ts: movement.ts || Date.now()
-    });
     all[userId] = list.slice(0, 40);
     localStorage.setItem(LOCAL_MOVES_KEY, JSON.stringify(all));
   } catch (e) {
-    console.warn("No se pudo guardar movimiento local:", e);
+    console.warn("No se pudo actualizar movimientos locales:", e);
   }
+}
+
+function saveLocalMovement(userId, movement) {
+  const list = readLocalMovements(userId);
+  list.unshift({
+    id: movement.id || `local_mv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    ...movement,
+    ts: movement.ts || Date.now()
+  });
+  writeLocalMovements(userId, list);
 }
 
 function readLocalTickets(userId) {
@@ -181,18 +192,122 @@ function readLocalTickets(userId) {
   }
 }
 
-function saveLocalTicket(userId, ticketObj) {
+function writeLocalTickets(userId, list) {
   try {
     const all = JSON.parse(localStorage.getItem(LOCAL_TICKETS_KEY) || "{}");
-    const list = Array.isArray(all[userId]) ? all[userId] : [];
-    list.unshift({
-      ...ticketObj,
-      ts: ticketObj.ts || Date.now()
-    });
     all[userId] = list.slice(0, 50);
     localStorage.setItem(LOCAL_TICKETS_KEY, JSON.stringify(all));
   } catch (e) {
-    console.warn("No se pudo guardar ticket local:", e);
+    console.warn("No se pudo actualizar tickets locales:", e);
+  }
+}
+
+function saveLocalTicket(userId, ticketObj) {
+  const list = readLocalTickets(userId);
+  list.unshift({
+    id: ticketObj.id || `local_tk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    ...ticketObj,
+    ts: ticketObj.ts || Date.now()
+  });
+  writeLocalTickets(userId, list);
+}
+
+function readAllLocalTickets() {
+  try {
+    const all = JSON.parse(localStorage.getItem(LOCAL_TICKETS_KEY) || "{}");
+    return Object.entries(all).flatMap(([uid, arr]) =>
+      (Array.isArray(arr) ? arr : []).map((t) => ({ ...t, userId: t.userId || uid }))
+    );
+  } catch {
+    return [];
+  }
+}
+
+function readLocalRedeems(userId) {
+  try {
+    const all = JSON.parse(localStorage.getItem(LOCAL_REDEEMS_KEY) || "{}");
+    return Array.isArray(all[userId]) ? all[userId] : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalRedeems(userId, list) {
+  try {
+    const all = JSON.parse(localStorage.getItem(LOCAL_REDEEMS_KEY) || "{}");
+    all[userId] = list.slice(0, 50);
+    localStorage.setItem(LOCAL_REDEEMS_KEY, JSON.stringify(all));
+  } catch (e) {
+    console.warn("No se pudo actualizar canjes locales:", e);
+  }
+}
+
+function saveLocalRedeem(userId, redeemObj) {
+  const list = readLocalRedeems(userId);
+  list.unshift({
+    id: redeemObj.id || `local_rd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    ...redeemObj,
+    ts: redeemObj.ts || Date.now()
+  });
+  writeLocalRedeems(userId, list);
+}
+
+function readAllLocalRedeems() {
+  try {
+    const all = JSON.parse(localStorage.getItem(LOCAL_REDEEMS_KEY) || "{}");
+    return Object.entries(all).flatMap(([uid, arr]) =>
+      (Array.isArray(arr) ? arr : []).map((r) => ({ ...r, userId: r.userId || uid }))
+    );
+  } catch {
+    return [];
+  }
+}
+
+async function adjustUserPoints(targetUserId, deltaPoints) {
+  const delta = Number(deltaPoints || 0);
+  if (!targetUserId || delta === 0) return;
+
+  const users = readLocalUsers();
+  const localTarget = users[targetUserId];
+  let currentPts = Number(localTarget?.points || 0);
+
+  if (db) {
+    try {
+      const snap = await getDoc(doc(db, "participants", targetUserId));
+      if (snap.exists()) {
+        currentPts = Number(snap.data().points || currentPts);
+      }
+    } catch (e) {
+      console.warn("No se pudo leer puntaje en Firestore:", e?.code || e);
+    }
+  }
+
+  const nextPts = Math.max(0, currentPts + delta);
+  const nextLvl = calculateLevel(nextPts);
+
+  if (localTarget) {
+    localTarget.points = nextPts;
+    localTarget.level = nextLvl;
+    saveLocalUser(localTarget);
+  }
+
+  if (currentUser && currentUser.id === targetUserId) {
+    currentUser.points = nextPts;
+    currentUser.level = nextLvl;
+    saveLocalUser(currentUser);
+    renderSessionUI();
+  }
+
+  if (db) {
+    try {
+      await updateDoc(doc(db, "participants", targetUserId), {
+        points: nextPts,
+        level: nextLvl,
+        updatedAt: serverTimestamp()
+      });
+    } catch (e) {
+      console.warn("No se pudo actualizar puntaje en Firestore:", e?.code || e);
+    }
   }
 }
 
@@ -296,7 +411,12 @@ function setAuthMode(mode) {
 }
 
 function showView(viewName) {
-  if ((viewName === "dashboard" || viewName === "catalog") && !currentUser) {
+  if (viewName === "admin" && (!currentUser || !isAdminUser(currentUser))) {
+    showToast("Acceso restringido: requiere perfil admin asignado en consola.");
+    viewName = currentUser ? "dashboard" : "auth";
+  }
+
+  if ((viewName === "dashboard" || viewName === "catalog" || viewName === "admin") && !currentUser) {
     showView("auth");
     return;
   }
@@ -304,9 +424,15 @@ function showView(viewName) {
   document.getElementById("view-auth").classList.add("hidden");
   document.getElementById("view-dashboard").classList.add("hidden");
   document.getElementById("view-catalog").classList.add("hidden");
+  document.getElementById("view-admin").classList.add("hidden");
 
   document.getElementById(`view-${viewName}`).classList.remove("hidden");
   renderSessionUI();
+
+  if (viewName === "admin") {
+    loadAdminData();
+  }
+
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -488,11 +614,12 @@ function renderTicketsModalList(tickets) {
     const folioText = tk.folio ? `Folio: ${tk.folio}` : `Ticket #${tickets.length - index}`;
     const dateText = tk.purchaseDate || formatDateShort(tk.ts);
     const hasPhoto = Boolean(tk.photoDataUrl);
+    const statusLabel = tk.verified ? "Verificado" : "Registrado";
 
     item.innerHTML = `
       <div class="ticket-item-main">
         <strong>${tk.product} &times; ${tk.quantity}</strong>
-        <div class="ticket-item-meta">PDV: ${tk.pdv} &bull; ${folioText}</div>
+        <div class="ticket-item-meta">PDV: ${tk.pdv} &bull; ${folioText} &bull; ${statusLabel}</div>
         <div class="ticket-item-meta">${dateText ? `Fecha: ${dateText} &bull; ` : ""}Archivo: ${tk.ticketFileName || "Sin adjunto"}</div>
       </div>
       <div class="ticket-item-pts">
@@ -516,8 +643,29 @@ function renderTicketsModalList(tickets) {
   });
 }
 
+async function resolveCloudProfile(userId, fallbackProfile) {
+  if (!db || !userId) return fallbackProfile || DEFAULT_PROFILE;
+  try {
+    const snap = await getDoc(doc(db, "participants", userId));
+    if (snap.exists()) {
+      return snap.data().profile || fallbackProfile || DEFAULT_PROFILE;
+    }
+  } catch (err) {
+    console.warn("No se pudo verificar profile en Firestore:", err?.code || err);
+  }
+  return fallbackProfile || DEFAULT_PROFILE;
+}
+
 async function enterSessionWithData(existingData, payload) {
-  currentUser = { ...existingData, ...payload };
+  const cloudProfile = await resolveCloudProfile(
+    payload.id,
+    existingData?.profile || payload.profile || DEFAULT_PROFILE
+  );
+  currentUser = {
+    ...existingData,
+    ...payload,
+    profile: cloudProfile
+  };
   saveLocalUser(currentUser);
   persistActiveSession(currentUser);
   setTicketDateDefault();
@@ -562,6 +710,8 @@ async function handleAuthFormSubmit(e) {
       }
     }
 
+    const assignedProfile = existingData.profile || DEFAULT_PROFILE;
+
     if (authMode === "register") {
       if (!name) {
         showToast("Ingresa tu nombre completo para registrarte.");
@@ -579,7 +729,7 @@ async function handleAuthFormSubmit(e) {
         email,
         whatsapp,
         password,
-        profile: DEFAULT_PROFILE,
+        profile: assignedProfile,
         provider: "email_password",
         points: existingPoints,
         level: calculateLevel(existingPoints)
@@ -628,7 +778,7 @@ async function handleAuthFormSubmit(e) {
       email,
       whatsapp: resolvedWhatsapp,
       password: existingData.password || password,
-      profile: DEFAULT_PROFILE,
+      profile: assignedProfile,
       provider: existingData.provider || "email_password",
       points: existingPoints,
       level: calculateLevel(existingPoints)
@@ -718,7 +868,7 @@ async function handleRecoverySubmit(e) {
       email,
       whatsapp: existingData.whatsapp || whatsapp,
       password: newPassword,
-      profile: DEFAULT_PROFILE
+      profile: existingData.profile || DEFAULT_PROFILE
     };
 
     saveLocalUser(updatedPayload);
@@ -788,7 +938,7 @@ async function handleGoogleAuth() {
       name: document.getElementById("input-name").value.trim() || existingData.name || fbUser.displayName || cleanEmail.split("@")[0],
       email: cleanEmail,
       whatsapp: existingData.whatsapp || inputWa || fbUser.phoneNumber || "",
-      profile: DEFAULT_PROFILE,
+      profile: existingData.profile || DEFAULT_PROFILE,
       provider: "google",
       points: existingPoints,
       level: calculateLevel(existingPoints)
@@ -875,6 +1025,7 @@ async function handleTicketSubmit(e) {
     const newPoints = Number(currentUser.points || 0) + earned;
     const newLevel = calculateLevel(newPoints);
     const nowTs = Date.now();
+    const recordId = `tk_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
     const extraParts = [
       `PDV: ${pdv}`,
       folio ? `Folio: ${folio}` : "",
@@ -883,10 +1034,12 @@ async function handleTicketSubmit(e) {
     ].filter(Boolean);
 
     const ticketRecord = {
+      id: recordId,
       userId: currentUser.id,
+      userName: currentUser.name || currentUser.email,
       email: currentUser.email,
       whatsapp: currentUser.whatsapp || "",
-      profile: DEFAULT_PROFILE,
+      profile: currentUser.profile || DEFAULT_PROFILE,
       pdv,
       product: productLabel,
       quantity: qty,
@@ -895,10 +1048,14 @@ async function handleTicketSubmit(e) {
       pointsEarned: earned,
       ticketFileName: fileName,
       photoDataUrl,
+      verified: false,
+      pointsCredited: true,
       ts: nowTs
     };
 
     const movementRecord = {
+      id: `mv_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+      refId: recordId,
       userId: currentUser.id,
       type: "earned",
       title: `${productLabel} (x${qty})`,
@@ -920,12 +1077,12 @@ async function handleTicketSubmit(e) {
         const { photoDataUrl: _dropTicketPhoto, ...cloudTicket } = ticketRecord;
         const { photoDataUrl: _dropMovePhoto, ...cloudMove } = movementRecord;
 
-        await addDoc(collection(db, "tickets"), {
+        await setDoc(doc(db, "tickets", recordId), {
           ...cloudTicket,
           createdAt: serverTimestamp()
         });
 
-        await addDoc(collection(db, "movements"), {
+        await setDoc(doc(db, "movements", movementRecord.id), {
           ...cloudMove,
           createdAt: serverTimestamp()
         });
@@ -948,6 +1105,9 @@ async function handleTicketSubmit(e) {
 
     renderSessionUI();
     await Promise.all([loadMovements(), loadTickets()]);
+    if (isAdminUser(currentUser)) {
+      await loadAdminData();
+    }
     showToast(`Ticket guardado: +${earned.toLocaleString()} pts.`);
   } catch (err) {
     console.error(err);
@@ -994,9 +1154,12 @@ async function handleRedeemSubmit(e) {
     const newPoints = available - cost;
     const newLevel = calculateLevel(newPoints);
     const nowTs = Date.now();
+    const redeemId = `rd_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
     const shippingSummary = `${address}, CP ${zip} • Tel: ${phone}${notes ? ` • Nota: ${notes}` : ""}`;
 
     const movementRecord = {
+      id: `mv_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+      refId: redeemId,
       userId: currentUser.id,
       type: "spent",
       title: `Canje: ${rewardName}`,
@@ -1006,6 +1169,7 @@ async function handleRedeemSubmit(e) {
     };
 
     const redemptionRecord = {
+      id: redeemId,
       userId: currentUser.id,
       userName: currentUser.name || currentUser.email,
       email: currentUser.email,
@@ -1017,23 +1181,26 @@ async function handleRedeemSubmit(e) {
       deliveryPhone: phone,
       notes,
       notifyTarget,
+      verified: false,
+      pointsDeducted: true,
       notificationStatus: "Aviso registrado",
       ts: nowTs
     };
 
     saveLocalMovement(currentUser.id, movementRecord);
+    saveLocalRedeem(currentUser.id, redemptionRecord);
     currentUser.points = newPoints;
     currentUser.level = newLevel;
     saveLocalUser(currentUser);
 
     if (db) {
       try {
-        await addDoc(collection(db, "redemptions"), {
+        await setDoc(doc(db, "redemptions", redeemId), {
           ...redemptionRecord,
           createdAt: serverTimestamp()
         });
 
-        await addDoc(collection(db, "movements"), {
+        await setDoc(doc(db, "movements", movementRecord.id), {
           ...movementRecord,
           createdAt: serverTimestamp()
         });
@@ -1050,6 +1217,9 @@ async function handleRedeemSubmit(e) {
 
     renderSessionUI();
     await loadMovements();
+    if (isAdminUser(currentUser)) {
+      await loadAdminData();
+    }
 
     const firstName = (currentUser.name || currentUser.email || "Usuario").split(" ")[0];
     const alertBox = document.getElementById("redeem-alert-box");
@@ -1088,6 +1258,312 @@ async function handleRedeemSubmit(e) {
     showToast("Error al procesar el canje.");
     confirmBtn.disabled = false;
   }
+}
+
+async function verifyTicketAdmin(ticket) {
+  if (!currentUser || !isAdminUser(currentUser) || !ticket) return;
+
+  const targetUserId = ticket.userId || currentUser.id;
+  const ptsToCredit = (!ticket.verified && ticket.pointsCredited === false)
+    ? Number(ticket.pointsEarned || 0)
+    : 0;
+
+  if (ptsToCredit > 0) {
+    await adjustUserPoints(targetUserId, ptsToCredit);
+  }
+
+  const localList = readLocalTickets(targetUserId);
+  const updatedLocal = localList.map((item) =>
+    (item.id && ticket.id && item.id === ticket.id) || (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
+      ? { ...item, verified: true, pointsCredited: true }
+      : item
+  );
+  writeLocalTickets(targetUserId, updatedLocal);
+
+  if (db && ticket.id && !String(ticket.id).startsWith("local_")) {
+    try {
+      await updateDoc(doc(db, "tickets", ticket.id), {
+        verified: true,
+        pointsCredited: true,
+        verifiedBy: currentUser.email,
+        verifiedAt: serverTimestamp()
+      });
+    } catch (e) {
+      console.warn("Error verificando ticket en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Ticket "${ticket.product}" verificado.`);
+  await Promise.all([loadAdminData(), loadTickets()]);
+}
+
+async function deleteTicketAdmin(ticket) {
+  if (!currentUser || !isAdminUser(currentUser) || !ticket) return;
+
+  const targetUserId = ticket.userId || currentUser.id;
+  const pts = Number(ticket.pointsEarned || 0);
+  const shouldRevertPts = ticket.pointsCredited !== false && pts > 0;
+
+  if (shouldRevertPts) {
+    await adjustUserPoints(targetUserId, -pts);
+  }
+
+  const localList = readLocalTickets(targetUserId);
+  const filteredTickets = localList.filter((item) =>
+    !(
+      (item.id && ticket.id && item.id === ticket.id) ||
+      (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
+    )
+  );
+  writeLocalTickets(targetUserId, filteredTickets);
+
+  const localMoves = readLocalMovements(targetUserId);
+  const filteredMoves = localMoves.filter((mv) =>
+    !(
+      (mv.refId && ticket.id && mv.refId === ticket.id) ||
+      (mv.ts && ticket.ts && Math.abs(Number(mv.ts) - Number(ticket.ts)) < 1500 && Number(mv.pointsDelta) === pts)
+    )
+  );
+  writeLocalMovements(targetUserId, filteredMoves);
+
+  if (db) {
+    try {
+      if (ticket.id && !String(ticket.id).startsWith("local_")) {
+        await deleteDoc(doc(db, "tickets", ticket.id));
+        const mvSnap = await getDocs(query(collection(db, "movements"), where("refId", "==", ticket.id)));
+        for (const d of mvSnap.docs) {
+          await deleteDoc(d.ref);
+        }
+      }
+    } catch (e) {
+      console.warn("Error eliminando ticket en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Ticket "${ticket.product}" eliminado.`);
+  await Promise.all([loadAdminData(), loadTickets(), loadMovements()]);
+}
+
+async function verifyRedeemAdmin(redeem) {
+  if (!currentUser || !isAdminUser(currentUser) || !redeem) return;
+
+  const targetUserId = redeem.userId || currentUser.id;
+  const localList = readLocalRedeems(targetUserId);
+  const updatedLocal = localList.map((item) =>
+    (item.id && redeem.id && item.id === redeem.id) || (item.ts && redeem.ts && item.ts === redeem.ts && item.rewardName === redeem.rewardName)
+      ? { ...item, verified: true, notificationStatus: "Verificado y en proceso" }
+      : item
+  );
+  writeLocalRedeems(targetUserId, updatedLocal);
+
+  if (db && redeem.id && !String(redeem.id).startsWith("local_")) {
+    try {
+      await updateDoc(doc(db, "redemptions", redeem.id), {
+        verified: true,
+        notificationStatus: "Verificado y en proceso",
+        verifiedBy: currentUser.email,
+        verifiedAt: serverTimestamp()
+      });
+    } catch (e) {
+      console.warn("Error verificando canje en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Canje "${redeem.rewardName}" verificado.`);
+  await loadAdminData();
+}
+
+async function deleteRedeemAdmin(redeem) {
+  if (!currentUser || !isAdminUser(currentUser) || !redeem) return;
+
+  const targetUserId = redeem.userId || currentUser.id;
+  const spent = Number(redeem.pointsSpent || 0);
+  if (redeem.pointsDeducted !== false && spent > 0) {
+    await adjustUserPoints(targetUserId, spent);
+  }
+
+  const localList = readLocalRedeems(targetUserId);
+  const filteredRedeems = localList.filter((item) =>
+    !(
+      (item.id && redeem.id && item.id === redeem.id) ||
+      (item.ts && redeem.ts && item.ts === redeem.ts && item.rewardName === redeem.rewardName)
+    )
+  );
+  writeLocalRedeems(targetUserId, filteredRedeems);
+
+  const localMoves = readLocalMovements(targetUserId);
+  const filteredMoves = localMoves.filter((mv) =>
+    !(
+      (mv.refId && redeem.id && mv.refId === redeem.id) ||
+      (mv.ts && redeem.ts && Math.abs(Number(mv.ts) - Number(redeem.ts)) < 1500 && Number(mv.pointsDelta) === -spent)
+    )
+  );
+  writeLocalMovements(targetUserId, filteredMoves);
+
+  if (db) {
+    try {
+      if (redeem.id && !String(redeem.id).startsWith("local_")) {
+        await deleteDoc(doc(db, "redemptions", redeem.id));
+        const mvSnap = await getDocs(query(collection(db, "movements"), where("refId", "==", redeem.id)));
+        for (const d of mvSnap.docs) {
+          await deleteDoc(d.ref);
+        }
+      }
+    } catch (e) {
+      console.warn("Error eliminando canje en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Canje "${redeem.rewardName}" eliminado.`);
+  await Promise.all([loadAdminData(), loadMovements()]);
+}
+
+function renderAdminTickets(tickets) {
+  const container = document.getElementById("admin-tickets-list");
+  if (!container) return;
+
+  if (!tickets.length) {
+    container.innerHTML = '<p class="empty-modal-msg">No hay tickets registrados.</p>';
+    return;
+  }
+
+  container.innerHTML = "";
+  tickets.forEach((tk) => {
+    const card = document.createElement("div");
+    card.className = "admin-record-card";
+    const isVer = Boolean(tk.verified);
+    const dateStr = tk.purchaseDate || formatDateShort(tk.ts);
+
+    card.innerHTML = `
+      <div class="admin-record-main">
+        <strong>${tk.product} &times; ${tk.quantity} (+${Number(tk.pointsEarned || 0).toLocaleString()} pts)</strong>
+        <div class="admin-record-meta">Usuario: ${tk.userName || tk.email || tk.userId} &bull; PDV: ${tk.pdv}${dateStr ? ` &bull; ${dateStr}` : ""}</div>
+        <div class="admin-record-meta">Folio: ${tk.folio || "N/A"} &bull; Archivo: ${tk.ticketFileName || "Sin foto"}</div>
+        <span class="status-badge ${isVer ? "status-verified" : "status-pending"}">
+          ${isVer ? "Verificado" : "Pendiente de verificar"}
+        </span>
+      </div>
+      <div class="admin-record-actions">
+        ${tk.photoDataUrl ? '<button type="button" class="btn-view-photo js-admin-tk-photo">Ver foto</button>' : ""}
+        <button type="button" class="btn btn-verify btn-sm js-admin-tk-verify" ${isVer ? "disabled" : ""}>
+          ${isVer ? "Verificado" : "Verificar"}
+        </button>
+        <button type="button" class="btn btn-danger-outline btn-sm js-admin-tk-delete">
+          Eliminar
+        </button>
+      </div>
+    `;
+
+    card.querySelector(".js-admin-tk-photo")?.addEventListener("click", () => {
+      openPhotoModal({
+        title: `${tk.product} (x${tk.quantity})`,
+        meta: `${tk.email || tk.userId} • PDV: ${tk.pdv}`,
+        fileName: tk.ticketFileName,
+        photoUrl: tk.photoDataUrl
+      });
+    });
+
+    card.querySelector(".js-admin-tk-verify")?.addEventListener("click", () => verifyTicketAdmin(tk));
+    card.querySelector(".js-admin-tk-delete")?.addEventListener("click", () => deleteTicketAdmin(tk));
+
+    container.appendChild(card);
+  });
+}
+
+function renderAdminRedeems(redeems) {
+  const container = document.getElementById("admin-redeems-list");
+  if (!container) return;
+
+  if (!redeems.length) {
+    container.innerHTML = '<p class="empty-modal-msg">No hay canjes o premios registrados.</p>';
+    return;
+  }
+
+  container.innerHTML = "";
+  redeems.forEach((rd) => {
+    const card = document.createElement("div");
+    card.className = "admin-record-card";
+    const isVer = Boolean(rd.verified);
+
+    card.innerHTML = `
+      <div class="admin-record-main">
+        <strong>${rd.rewardName} (-${Number(rd.pointsSpent || 0).toLocaleString()} pts)</strong>
+        <div class="admin-record-meta">Usuario: ${rd.userName || rd.email || rd.userId} &bull; Tel: ${rd.deliveryPhone || rd.whatsapp || "N/A"}</div>
+        <div class="admin-record-meta">Envío: ${rd.shippingAddress || "Sin dirección"}, CP ${rd.postalCode || "N/A"}${rd.notes ? ` &bull; ${rd.notes}` : ""}</div>
+        <span class="status-badge ${isVer ? "status-verified" : "status-pending"}">
+          ${isVer ? "Verificado" : "Pendiente"}
+        </span>
+      </div>
+      <div class="admin-record-actions">
+        <button type="button" class="btn btn-verify btn-sm js-admin-rd-verify" ${isVer ? "disabled" : ""}>
+          ${isVer ? "Verificado" : "Verificar"}
+        </button>
+        <button type="button" class="btn btn-danger-outline btn-sm js-admin-rd-delete">
+          Eliminar
+        </button>
+      </div>
+    `;
+
+    card.querySelector(".js-admin-rd-verify")?.addEventListener("click", () => verifyRedeemAdmin(rd));
+    card.querySelector(".js-admin-rd-delete")?.addEventListener("click", () => deleteRedeemAdmin(rd));
+
+    container.appendChild(card);
+  });
+}
+
+async function loadAdminData() {
+  if (!currentUser || !isAdminUser(currentUser)) return;
+
+  let tickets = readAllLocalTickets();
+  let redeems = readAllLocalRedeems();
+
+  if (db) {
+    try {
+      const tkSnap = await getDocs(collection(db, "tickets"));
+      const cloudTk = tkSnap.docs.map((d) => {
+        const data = d.data();
+        const ts = data.createdAt?.toMillis?.() || data.ts || 0;
+        const localMatch = tickets.find(
+          (lt) => lt.id === d.id || (lt.ts && ts && Math.abs(lt.ts - ts) < 2000 && lt.product === data.product)
+        );
+        return {
+          ...localMatch,
+          ...data,
+          id: d.id,
+          photoDataUrl: data.photoDataUrl || localMatch?.photoDataUrl || "",
+          ts
+        };
+      });
+      if (cloudTk.length) tickets = cloudTk;
+    } catch (e) {
+      console.warn("Error cargando tickets admin:", e?.code || e);
+    }
+
+    try {
+      const rdSnap = await getDocs(collection(db, "redemptions"));
+      const cloudRd = rdSnap.docs.map((d) => {
+        const data = d.data();
+        const ts = data.createdAt?.toMillis?.() || data.ts || 0;
+        return {
+          ...data,
+          id: d.id,
+          ts
+        };
+      });
+      if (cloudRd.length) redeems = cloudRd;
+    } catch (e) {
+      console.warn("Error cargando canjes admin:", e?.code || e);
+    }
+  }
+
+  tickets.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  redeems.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+  document.getElementById("admin-tickets-total").textContent = String(tickets.length);
+  document.getElementById("admin-redeems-total").textContent = String(redeems.length);
+
+  renderAdminTickets(tickets);
+  renderAdminRedeems(redeems);
 }
 
 function renderFilteredMovements(rows) {
@@ -1160,6 +1636,7 @@ async function loadTickets() {
         );
         cloudRows.push({
           ...data,
+          id: d.id,
           photoDataUrl: data.photoDataUrl || matchedLocal?.photoDataUrl || "",
           ts
         });
@@ -1204,6 +1681,7 @@ async function loadMovements() {
         );
         cloudRows.push({
           ...data,
+          id: d.id,
           photoDataUrl: data.photoDataUrl || matchedLocal?.photoDataUrl || "",
           ticketFileName: data.ticketFileName || matchedLocal?.ticketFileName || "",
           ts
@@ -1258,8 +1736,11 @@ function updateCatalogCards(pts) {
 
 function renderSessionUI() {
   const logged = Boolean(currentUser);
+  const admin = logged && isAdminUser(currentUser);
+
   document.getElementById("nav-auth").classList.toggle("hidden", logged);
   document.getElementById("nav-session").classList.toggle("hidden", !logged);
+  document.getElementById("nav-btn-admin").classList.toggle("hidden", !admin);
 
   if (!logged) return;
 
@@ -1269,7 +1750,9 @@ function renderSessionUI() {
   const nextGoal = pts < 4000 ? 4000 : pts < 10000 ? 10000 : 15000;
   const pct = Math.min(100, Math.round((pts / nextGoal) * 100));
 
-  document.getElementById("dash-status-tag").textContent = "Plan Activo • Nutella Contigo";
+  document.getElementById("dash-status-tag").textContent = admin
+    ? "Administrador • Nutella Contigo"
+    : "Plan Activo • Nutella Contigo";
   document.getElementById("dash-greeting").textContent = `¡Hola, ${firstName}!`;
   document.getElementById("dash-contact-info").textContent = currentUser.whatsapp
     ? `${currentUser.email} • WhatsApp: ${currentUser.whatsapp}`
@@ -1304,8 +1787,20 @@ function bindEvents() {
 
   document.getElementById("nav-btn-dashboard").addEventListener("click", () => showView("dashboard"));
   document.getElementById("nav-btn-catalog").addEventListener("click", () => showView("catalog"));
+  document.getElementById("nav-btn-admin").addEventListener("click", () => showView("admin"));
   document.getElementById("btn-go-catalog").addEventListener("click", () => showView("catalog"));
   document.getElementById("nav-btn-logout").addEventListener("click", handleLogout);
+
+  document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".admin-tab-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const tab = btn.getAttribute("data-admin-tab");
+      document.getElementById("admin-tickets-panel").classList.toggle("hidden", tab !== "tickets");
+      document.getElementById("admin-redeems-panel").classList.toggle("hidden", tab !== "redeems");
+    });
+  });
+  document.getElementById("btn-admin-refresh").addEventListener("click", loadAdminData);
 
   document.getElementById("btn-open-tickets-modal").addEventListener("click", openTicketsModal);
   document.getElementById("btn-close-tickets-modal").addEventListener("click", closeTicketsModal);
@@ -1346,9 +1841,9 @@ function bindEvents() {
   document.getElementById("btn-clear-ticket-img").addEventListener("click", clearTicketPhoto);
   document.getElementById("ticket-form").addEventListener("submit", handleTicketSubmit);
 
-  document.querySelectorAll(".filter-pill").forEach((pill) => {
+  document.querySelectorAll(".filter-pill:not(.admin-tab-btn)").forEach((pill) => {
     pill.addEventListener("click", () => {
-      document.querySelectorAll(".filter-pill").forEach((p) => p.classList.remove("active"));
+      document.querySelectorAll(".filter-pill:not(.admin-tab-btn)").forEach((p) => p.classList.remove("active"));
       pill.classList.add("active");
       movementFilter = pill.getAttribute("data-filter") || "all";
       renderFilteredMovements(window.__currentUserMovements || []);
