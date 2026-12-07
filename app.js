@@ -49,6 +49,7 @@ const SESSION_USER_KEY = "nutella_contigo_active_user_v1";
 let authMode = "login";
 let movementFilter = "all";
 let currentUser = null;
+let pendingRedeem = null;
 let previewObjectUrl = null;
 let compressedPhotoDataUrl = "";
 
@@ -60,7 +61,7 @@ function showToast(msg) {
   clearTimeout(window.__toastTimer);
   window.__toastTimer = setTimeout(() => {
     toast.classList.add("hidden");
-  }, 4200);
+  }, 4500);
 }
 
 function normalizePhone(phone) {
@@ -336,6 +337,14 @@ async function handleTicketFileChange(e) {
   }
 }
 
+function syncBodyScrollLock() {
+  const anyOpen = ["tickets-modal", "photo-modal", "redeem-modal"].some((id) => {
+    const el = document.getElementById(id);
+    return el && !el.classList.contains("hidden");
+  });
+  document.body.style.overflow = anyOpen ? "hidden" : "";
+}
+
 function openPhotoModal({ title, meta, fileName, photoUrl }) {
   const modal = document.getElementById("photo-modal");
   const titleEl = document.getElementById("photo-modal-title");
@@ -359,18 +368,13 @@ function openPhotoModal({ title, meta, fileName, photoUrl }) {
   }
 
   modal.classList.remove("hidden");
-  document.body.style.overflow = "hidden";
+  syncBodyScrollLock();
 }
 
 function closePhotoModal() {
   const modal = document.getElementById("photo-modal");
-  const ticketsModal = document.getElementById("tickets-modal");
-  if (modal) {
-    modal.classList.add("hidden");
-  }
-  if (!ticketsModal || ticketsModal.classList.contains("hidden")) {
-    document.body.style.overflow = "";
-  }
+  if (modal) modal.classList.add("hidden");
+  syncBodyScrollLock();
 }
 
 function openTicketsModal() {
@@ -379,19 +383,50 @@ function openTicketsModal() {
   const modal = document.getElementById("tickets-modal");
   if (modal) {
     modal.classList.remove("hidden");
-    document.body.style.overflow = "hidden";
+    syncBodyScrollLock();
   }
 }
 
 function closeTicketsModal() {
   const modal = document.getElementById("tickets-modal");
-  const photoModal = document.getElementById("photo-modal");
+  if (modal) modal.classList.add("hidden");
+  syncBodyScrollLock();
+}
+
+function openRedeemModal(rewardName, cost) {
+  if (!currentUser) return;
+  const available = Number(currentUser.points || 0);
+  if (available < cost) {
+    showToast(`Te faltan ${(cost - available).toLocaleString()} pts para "${rewardName}".`);
+    return;
+  }
+
+  pendingRedeem = { rewardName, cost };
+
+  document.getElementById("redeem-modal-reward-info").textContent =
+    `${rewardName} (${cost.toLocaleString()} pts)`;
+  document.getElementById("redeem-cost-label").textContent = `${cost.toLocaleString()} pts`;
+  document.getElementById("redeem-after-label").textContent =
+    `${(available - cost).toLocaleString()} pts`;
+
+  document.getElementById("redeem-phone").value = currentUser.whatsapp || "";
+  document.getElementById("redeem-alert-box").classList.add("hidden");
+  document.getElementById("redeem-wa-link").classList.add("hidden");
+  document.getElementById("btn-confirm-redeem").disabled = false;
+
+  const modal = document.getElementById("redeem-modal");
   if (modal) {
-    modal.classList.add("hidden");
+    modal.classList.remove("hidden");
+    syncBodyScrollLock();
+    document.getElementById("redeem-address")?.focus();
   }
-  if (!photoModal || photoModal.classList.contains("hidden")) {
-    document.body.style.overflow = "";
-  }
+}
+
+function closeRedeemModal() {
+  const modal = document.getElementById("redeem-modal");
+  if (modal) modal.classList.add("hidden");
+  pendingRedeem = null;
+  syncBodyScrollLock();
 }
 
 function renderTicketsModalList(tickets) {
@@ -749,6 +784,7 @@ async function handleGoogleAuth() {
 }
 
 function handleLogout() {
+  closeRedeemModal();
   closePhotoModal();
   closeTicketsModal();
   currentUser = null;
@@ -878,26 +914,67 @@ async function handleTicketSubmit(e) {
   }
 }
 
-async function handleRedeem(rewardName, cost) {
-  if (!currentUser) return;
+async function handleRedeemSubmit(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (!currentUser || !pendingRedeem) return;
+
+  const { rewardName, cost } = pendingRedeem;
   const available = Number(currentUser.points || 0);
+  const address = document.getElementById("redeem-address").value.trim();
+  const zip = document.getElementById("redeem-zip").value.trim();
+  const phone = document.getElementById("redeem-phone").value.trim();
+  const notes = document.getElementById("redeem-notes").value.trim();
+  const notifyTarget = document.getElementById("redeem-notify-target").value.trim();
 
   if (available < cost) {
     showToast(`Te faltan ${(cost - available).toLocaleString()} pts para "${rewardName}".`);
     return;
   }
+  if (!address || address.length < 8) {
+    showToast("Ingresa la dirección completa de envío.");
+    return;
+  }
+  if (!zip || normalizePhone(zip).length < 4) {
+    showToast("Ingresa un código postal válido.");
+    return;
+  }
+  if (!phone || normalizePhone(phone).length < 8) {
+    showToast("Ingresa un teléfono o WhatsApp de entrega válido.");
+    return;
+  }
+
+  const confirmBtn = document.getElementById("btn-confirm-redeem");
+  confirmBtn.disabled = true;
 
   try {
     const newPoints = available - cost;
     const newLevel = calculateLevel(newPoints);
     const nowTs = Date.now();
+    const shippingSummary = `${address}, CP ${zip} • Tel: ${phone}${notes ? ` • Nota: ${notes}` : ""}`;
 
     const movementRecord = {
       userId: currentUser.id,
       type: "spent",
       title: `Canje: ${rewardName}`,
-      subtitle: `Canjeado • ${formatDateShort(nowTs)}`,
+      subtitle: `Envío: ${shippingSummary}`,
       pointsDelta: -cost,
+      ts: nowTs
+    };
+
+    const redemptionRecord = {
+      userId: currentUser.id,
+      userName: currentUser.name || currentUser.email,
+      email: currentUser.email,
+      whatsapp: currentUser.whatsapp || "",
+      rewardName,
+      pointsSpent: cost,
+      shippingAddress: address,
+      postalCode: zip,
+      deliveryPhone: phone,
+      notes,
+      notifyTarget,
+      notificationStatus: "Aviso registrado",
       ts: nowTs
     };
 
@@ -909,11 +986,7 @@ async function handleRedeem(rewardName, cost) {
     if (db) {
       try {
         await addDoc(collection(db, "redemptions"), {
-          userId: currentUser.id,
-          email: currentUser.email,
-          whatsapp: currentUser.whatsapp || "",
-          rewardName,
-          pointsSpent: cost,
+          ...redemptionRecord,
           createdAt: serverTimestamp()
         });
 
@@ -934,10 +1007,41 @@ async function handleRedeem(rewardName, cost) {
 
     renderSessionUI();
     await loadMovements();
-    showToast(`Canje realizado: ${rewardName}.`);
+
+    const alertBox = document.getElementById("redeem-alert-box");
+    const alertText = document.getElementById("redeem-alert-text");
+    const waLink = document.getElementById("redeem-wa-link");
+
+    alertText.textContent =
+      `Aviso generado para "${rewardName}". Dirección registrada: ${address}, CP ${zip} (Tel: ${phone}).`;
+    alertBox.classList.remove("hidden");
+
+    const cleanTargetPhone = normalizePhone(notifyTarget);
+    if (cleanTargetPhone.length >= 8) {
+      const msg = [
+        `Hola, se registró un nuevo canje en Nutella Contigo:`,
+        `• Usuario: ${currentUser.name || currentUser.email} (${currentUser.email})`,
+        `• Premio: ${rewardName} (-${cost.toLocaleString()} pts)`,
+        `• Dirección: ${address}, CP ${zip}`,
+        `• Teléfono entrega: ${phone}`,
+        notes ? `• Referencias: ${notes}` : ""
+      ].filter(Boolean).join("\n");
+
+      const waDigits = cleanTargetPhone.length === 10 ? `52${cleanTargetPhone}` : cleanTargetPhone;
+      waLink.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
+      waLink.classList.remove("hidden");
+    } else {
+      waLink.classList.add("hidden");
+    }
+
+    document.getElementById("redeem-address").value = "";
+    document.getElementById("redeem-zip").value = "";
+    document.getElementById("redeem-notes").value = "";
+    showToast(`Canje confirmado y aviso registrado: ${rewardName}.`);
   } catch (err) {
     console.error(err);
     showToast("Error al procesar el canje.");
+    confirmBtn.disabled = false;
   }
 }
 
@@ -1169,9 +1273,18 @@ function bindEvents() {
     if (e.target.id === "photo-modal") closePhotoModal();
   });
 
+  document.getElementById("btn-close-redeem-modal").addEventListener("click", closeRedeemModal);
+  document.getElementById("btn-cancel-redeem").addEventListener("click", closeRedeemModal);
+  document.getElementById("redeem-modal").addEventListener("click", (e) => {
+    if (e.target.id === "redeem-modal") closeRedeemModal();
+  });
+  document.getElementById("redeem-shipping-form").addEventListener("submit", handleRedeemSubmit);
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (!document.getElementById("photo-modal").classList.contains("hidden")) {
+      if (!document.getElementById("redeem-modal").classList.contains("hidden")) {
+        closeRedeemModal();
+      } else if (!document.getElementById("photo-modal").classList.contains("hidden")) {
         closePhotoModal();
       } else if (!document.getElementById("tickets-modal").classList.contains("hidden")) {
         closeTicketsModal();
@@ -1199,7 +1312,7 @@ function bindEvents() {
     btn.addEventListener("click", () => {
       const reward = btn.getAttribute("data-reward");
       const cost = parseInt(btn.getAttribute("data-cost"), 10);
-      handleRedeem(reward, cost);
+      openRedeemModal(reward, cost);
     });
   });
 }
