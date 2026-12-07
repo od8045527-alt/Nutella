@@ -51,9 +51,33 @@ function showToast(msg) {
   }, 3800);
 }
 
-function setTopProgress(percent) {
-  const bar = document.getElementById("top-progress-bar");
-  if (bar) bar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+function runInitialSplash() {
+  const splash = document.getElementById("splash-screen");
+  const fill = document.getElementById("splash-progress-fill");
+  const pctEl = document.getElementById("splash-percent-label");
+  const statusEl = document.getElementById("splash-status-text");
+
+  if (!splash || !fill || !pctEl) return;
+
+  const steps = [
+    { pct: 35, text: "Preparando interfaz..." },
+    { pct: 72, text: "Conectando con plan de lealtad..." },
+    { pct: 100, text: "¡Listo!" }
+  ];
+
+  let idx = 0;
+  const interval = setInterval(() => {
+    const step = steps[idx];
+    if (!step) {
+      clearInterval(interval);
+      setTimeout(() => splash.classList.add("splash-done"), 180);
+      return;
+    }
+    fill.style.width = `${step.pct}%`;
+    pctEl.textContent = `${step.pct}%`;
+    if (statusEl) statusEl.textContent = step.text;
+    idx += 1;
+  }, 220);
 }
 
 function normalizePhone(phone) {
@@ -64,49 +88,10 @@ function getUserDocId(email) {
   return email.trim().toLowerCase().replace(/[^a-zA-Z0-9_-]/g, "_");
 }
 
-function updateAuthProgress() {
-  const isRecoveryOpen = !document.getElementById("recovery-form").classList.contains("hidden");
-  const email = document.getElementById("input-email").value.trim();
-  const password = document.getElementById("input-password").value;
-  const name = document.getElementById("input-name").value.trim();
-  const whatsapp = document.getElementById("input-whatsapp").value.trim();
-
-  let pct = 35;
-  let stepText = "Paso 1 de 2 • Credenciales de acceso";
-  let helperText =
-    authMode === "register"
-      ? "Completa nombre, correo, contraseña y WhatsApp para registrarte."
-      : "Ingresa tu correo y contraseña para entrar.";
-
-  if (isRecoveryOpen) {
-    pct = 50;
-    stepText = "Recuperación • Verificar cuenta";
-    helperText = "Confirma tu correo y el WhatsApp registrado para fijar una nueva contraseña.";
-  } else if (authMode === "register") {
-    if (email && password.length >= 6) pct = 65;
-    if (name && email && password.length >= 6 && whatsapp) {
-      pct = 100;
-      stepText = "Paso 2 de 2 • Listo para registrar";
-      helperText = "Datos completos y número de WhatsApp listo para guardarse.";
-    }
-  } else if (email && password.length >= 6) {
-    pct = 100;
-    stepText = "Paso 2 de 2 • Listo para entrar";
-    helperText = "Credenciales listas para iniciar sesión.";
-  }
-
-  document.getElementById("auth-step-progress").style.width = `${pct}%`;
-  document.getElementById("step-percent-text").textContent = `${pct}%`;
-  document.getElementById("step-indicator-text").textContent = stepText;
-  document.getElementById("step-helper-text").textContent = helperText;
-  setTopProgress(currentUser ? 100 : pct);
-}
-
 function toggleRecoveryPanel(showRecovery) {
   const isRegister = authMode === "register";
   document.getElementById("auth-form").classList.toggle("hidden", showRecovery);
   document.getElementById("recovery-form").classList.toggle("hidden", !showRecovery);
-  // El botón "¿Olvidaste tu contraseña?" solo se muestra en Iniciar Sesión y cuando no está abierto el panel
   document.getElementById("btn-open-recovery").classList.toggle("hidden", showRecovery || isRegister);
 
   document.getElementById("auth-heading").textContent = showRecovery
@@ -127,8 +112,6 @@ function toggleRecoveryPanel(showRecovery) {
     document.getElementById("rec-new-password").value = "";
     document.getElementById("rec-email").focus();
   }
-
-  updateAuthProgress();
 }
 
 function setAuthMode(mode) {
@@ -151,7 +134,6 @@ function setAuthMode(mode) {
 
   toggleRecoveryPanel(false);
   showView("auth");
-  updateAuthProgress();
 }
 
 function setProfile(profileKey) {
@@ -173,7 +155,6 @@ function showView(viewName) {
   document.getElementById("view-catalog").classList.add("hidden");
 
   document.getElementById(`view-${viewName}`).classList.remove("hidden");
-  setTopProgress(viewName === "auth" ? 50 : viewName === "dashboard" ? 80 : 100);
   renderSessionUI();
 }
 
@@ -245,7 +226,6 @@ async function handleAuthFormSubmit(e) {
       return;
     }
 
-    // INICIAR SESIÓN: no pide WhatsApp
     if (snap.exists() && existingData.password && existingData.password !== password) {
       showToast("Contraseña incorrecta. Usa '¿Olvidaste tu contraseña?' para cambiarla.");
       return;
@@ -388,7 +368,6 @@ function handleLogout() {
   currentUser = null;
   document.getElementById("input-password").value = "";
   setAuthMode("login");
-  updateAuthProgress();
   showToast("Sesión cerrada.");
 }
 
@@ -590,10 +569,6 @@ function bindEvents() {
   document.getElementById("auth-form").addEventListener("submit", handleAuthFormSubmit);
   document.getElementById("recovery-form").addEventListener("submit", handleRecoverySubmit);
 
-  ["input-name", "input-email", "input-password", "input-whatsapp"].forEach((id) => {
-    document.getElementById(id).addEventListener("input", updateAuthProgress);
-  });
-
   document.getElementById("nav-btn-dashboard").addEventListener("click", () => showView("dashboard"));
   document.getElementById("nav-btn-catalog").addEventListener("click", () => showView("catalog"));
   document.getElementById("btn-go-catalog").addEventListener("click", () => showView("catalog"));
@@ -622,5 +597,5 @@ function bindEvents() {
 document.addEventListener("DOMContentLoaded", () => {
   bindEvents();
   setAuthMode("login");
-  updateAuthProgress();
+  runInitialSplash();
 });
