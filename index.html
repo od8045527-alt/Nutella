@@ -68,7 +68,7 @@
 
     .top-progress-bar {
       height: 100%;
-      width: 35%;
+      width: 25%;
       background: linear-gradient(90deg, var(--nutella-red), #FF5A64);
       transition: width 0.35s ease;
     }
@@ -259,7 +259,7 @@
 
     .progress-fill {
       height: 100%;
-      width: 50%;
+      width: 25%;
       background: linear-gradient(90deg, var(--nutella-red), #FF4D58);
       border-radius: 99px;
       transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
@@ -485,9 +485,53 @@
       color: var(--text-muted);
     }
 
-    .field-hint.verified {
+    .field-hint.sent {
       color: #15803D;
       font-weight: 700;
+    }
+
+    .field-hint.error {
+      color: var(--nutella-red);
+      font-weight: 700;
+    }
+
+    .account-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 450;
+    }
+
+    .account-modal-card {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 26px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: var(--shadow);
+      animation: slideUp 0.25s ease;
+    }
+
+    .account-modal-card h3 {
+      font-size: 1.2rem;
+      margin-bottom: 6px;
+    }
+
+    .account-modal-card p {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .modal-actions-row {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 14px;
     }
 
     .section-pad { flex: 1; padding: 36px 0 60px; }
@@ -735,24 +779,24 @@
         <span class="badge">Nutella Contigo • Plan de Lealtad</span>
         <h1>Tu lealtad tiene <span>grandes recompensas</span></h1>
         <p>
-          Inicia sesión o regístrate con tu correo y WhatsApp para recibir códigos, acumular puntos por tus compras en PDV y canjear premios.
+          Inicia sesión o regístrate con tu correo, contraseña y WhatsApp, o elige tu cuenta de Google / Apple.
         </p>
 
         <div class="access-progress-card">
           <div class="access-progress-header">
-            <span id="step-indicator-text">Paso 1 de 2 • Correo y WhatsApp</span>
+            <span id="step-indicator-text">Paso 1 de 2 • Datos de acceso y verificación</span>
             <strong id="step-percent-text">25%</strong>
           </div>
           <div class="progress-track">
             <div class="progress-fill" id="auth-step-progress" style="width: 25%;"></div>
           </div>
-          <small id="step-helper-text">Ingresa tu correo y número de WhatsApp para recibir tu código.</small>
+          <small id="step-helper-text">Completa tu correo, contraseña, WhatsApp y el código de verificación.</small>
         </div>
 
         <div class="mini-steps">
           <div class="mini-step">
-            <strong>1. Correo + WhatsApp</strong>
-            <span>Recibe avisos y códigos de verificación</span>
+            <strong>1. Cuenta + Código</strong>
+            <span>Contraseña y código de verificación</span>
           </div>
           <div class="mini-step">
             <strong>2. Registra tickets</strong>
@@ -777,7 +821,7 @@
 
         <div class="auth-header">
           <h2 id="auth-heading">Iniciar Sesión</h2>
-          <p id="auth-subheading">Accede con tu correo y número de WhatsApp o continúa con Google / Apple.</p>
+          <p id="auth-subheading">Elige tu cuenta de Google o Apple, o entra con correo, contraseña y código.</p>
         </div>
 
         <div class="form-group">
@@ -806,7 +850,7 @@
         </div>
 
         <div class="divider-line">
-          <span>o continúa con correo y WhatsApp</span>
+          <span>o continúa con correo, contraseña y código</span>
         </div>
 
         <form id="auth-form" novalidate>
@@ -821,6 +865,11 @@
           </div>
 
           <div class="form-group">
+            <label for="input-password">Contraseña</label>
+            <input type="password" id="input-password" placeholder="Mínimo 6 caracteres" required />
+          </div>
+
+          <div class="form-group">
             <label for="input-whatsapp">Número de WhatsApp (código de país + número)</label>
             <div class="input-action-row">
               <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" required />
@@ -829,13 +878,13 @@
               </button>
             </div>
             <small class="field-hint" id="wa-code-status">
-              Te enviaremos un código de 6 dígitos por WhatsApp vinculado a tu correo.
+              Pulsa "Enviar código" para generar el código de verificación y escríbelo abajo.
             </small>
           </div>
 
           <div class="form-group" id="wa-code-group">
-            <label for="input-wa-code">Código de verificación WhatsApp</label>
-            <input type="text" id="input-wa-code" maxlength="6" inputmode="numeric" placeholder="Ej. 482910" />
+            <label for="input-wa-code">Código de verificación</label>
+            <input type="text" id="input-wa-code" maxlength="6" inputmode="numeric" placeholder="Escribe los 6 dígitos" required />
           </div>
 
           <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-submit-auth">
@@ -845,6 +894,25 @@
       </section>
     </div>
   </main>
+
+  <div id="account-picker-modal" class="account-modal-backdrop hidden">
+    <div class="account-modal-card">
+      <h3 id="picker-title">Cuenta de Apple</h3>
+      <p id="picker-subtitle">Ingresa el correo de tu cuenta Apple para continuar.</p>
+      <div class="form-group">
+        <label for="picker-email">Correo de la cuenta</label>
+        <input type="email" id="picker-email" placeholder="tu.cuenta@icloud.com" required />
+      </div>
+      <div class="form-group">
+        <label for="picker-whatsapp">WhatsApp vinculado (opcional)</label>
+        <input type="tel" id="picker-whatsapp" placeholder="+52 55 1234 5678" />
+      </div>
+      <div class="modal-actions-row">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-picker-cancel">Cancelar</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-picker-confirm">Continuar con esta cuenta</button>
+      </div>
+    </div>
+  </div>
 
   <section id="view-dashboard" class="hidden section-pad fade-in">
     <div class="container">
