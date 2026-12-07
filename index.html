@@ -151,14 +151,6 @@
 
     .btn-primary:hover:not(:disabled) { background: var(--nutella-red-dark); }
 
-    .btn-secondary {
-      background: var(--nutella-black);
-      color: #FFF;
-      white-space: nowrap;
-    }
-
-    .btn-secondary:hover:not(:disabled) { background: #2E2E2E; }
-
     .btn-outline {
       background: transparent;
       border: 1.5px solid var(--nutella-black);
@@ -472,25 +464,6 @@
       border-color: var(--nutella-red);
     }
 
-    .input-action-row { display: flex; gap: 8px; }
-
-    .field-hint {
-      display: block;
-      margin-top: 6px;
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
-
-    .field-hint.sent {
-      color: #15803D;
-      font-weight: 700;
-    }
-
-    .field-hint.error {
-      color: var(--nutella-red);
-      font-weight: 700;
-    }
-
     .section-pad { flex: 1; padding: 36px 0 60px; }
 
     .welcome-banner {
@@ -736,24 +709,24 @@
         <span class="badge">Nutella Contigo • Plan de Lealtad</span>
         <h1>Tu lealtad tiene <span>grandes recompensas</span></h1>
         <p>
-          Inicia sesión o regístrate con tu correo, contraseña y código enviado a tu WhatsApp, o elige tu cuenta de Google.
+          Inicia sesión o regístrate con tu correo, contraseña y WhatsApp, o elige tu cuenta de Google.
         </p>
 
         <div class="access-progress-card">
           <div class="access-progress-header">
-            <span id="step-indicator-text">Paso 1 de 2 • Datos de acceso y WhatsApp</span>
-            <strong id="step-percent-text">25%</strong>
+            <span id="step-indicator-text">Paso 1 de 1 • Datos de acceso</span>
+            <strong id="step-percent-text">33%</strong>
           </div>
           <div class="progress-track">
-            <div class="progress-fill" id="auth-step-progress" style="width: 25%;"></div>
+            <div class="progress-fill" id="auth-step-progress" style="width: 33%;"></div>
           </div>
-          <small id="step-helper-text">Ingresa tu correo, contraseña, WhatsApp y solicita el código.</small>
+          <small id="step-helper-text">Completa tu correo, contraseña y WhatsApp para entrar.</small>
         </div>
 
         <div class="mini-steps">
           <div class="mini-step">
-            <strong>1. Cuenta + WhatsApp</strong>
-            <span>Contraseña y código por WhatsApp</span>
+            <strong>1. Cuenta rápida</strong>
+            <span>Correo, contraseña y WhatsApp</span>
           </div>
           <div class="mini-step">
             <strong>2. Registra tickets</strong>
@@ -778,7 +751,7 @@
 
         <div class="auth-header">
           <h2 id="auth-heading">Iniciar Sesión</h2>
-          <p id="auth-subheading">Elige tu cuenta de Google o entra con correo, contraseña y código de WhatsApp.</p>
+          <p id="auth-subheading">Elige tu cuenta de Google o entra con correo, contraseña y WhatsApp.</p>
         </div>
 
         <div class="form-group">
@@ -803,7 +776,7 @@
         </div>
 
         <div class="divider-line">
-          <span>o continúa con correo, contraseña y WhatsApp</span>
+          <span>o continúa con correo y contraseña</span>
         </div>
 
         <form id="auth-form" novalidate>
@@ -824,20 +797,7 @@
 
           <div class="form-group">
             <label for="input-whatsapp">Número de WhatsApp (código de país + número)</label>
-            <div class="input-action-row">
-              <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" required />
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-send-wa-code">
-                Enviar a WhatsApp
-              </button>
-            </div>
-            <small class="field-hint" id="wa-code-status">
-              Pulsa "Enviar a WhatsApp" para despachar el código a tu WhatsApp y escríbelo abajo.
-            </small>
-          </div>
-
-          <div class="form-group" id="wa-code-group">
-            <label for="input-wa-code">Código de verificación de WhatsApp</label>
-            <input type="text" id="input-wa-code" maxlength="6" inputmode="numeric" placeholder="Escribe los 6 dígitos" required />
+            <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" required />
           </div>
 
           <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-submit-auth">
@@ -854,7 +814,7 @@
         <div>
           <span class="banner-tag" id="dash-profile-tag">Perfil: Participante</span>
           <h2 id="dash-greeting">¡Hola!</h2>
-          <p id="dash-contact-info">Correo y WhatsApp verificados</p>
+          <p id="dash-contact-info">Correo y WhatsApp registrados</p>
         </div>
         <div class="stats-box">
           <div class="stat">
