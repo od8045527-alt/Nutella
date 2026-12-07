@@ -3,163 +3,240 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nutella Contigo | Plan de Lealtad</title>
+  <title>Nutella Contigo | Acceso y Plan de Lealtad</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 
-  <!-- NAVEGACIÓN SUPERIOR -->
+  <!-- BARRA DE PROGRESO SUPERIOR -->
+  <div class="top-progress-track" aria-hidden="true">
+    <div class="top-progress-bar" id="top-progress-bar"></div>
+  </div>
+
+  <!-- NAVEGACIÓN -->
   <header class="navbar">
     <div class="container nav-content">
-      <div class="brand-logo" onclick="navigateTo('landing')">
+      <button type="button" class="brand-logo" id="btn-brand-home">
         <span class="logo-n">n</span><span class="logo-utella">utella</span>
         <span class="logo-sub">Contigo</span>
-      </div>
-      <nav class="nav-actions" id="nav-guest">
-        <button class="btn btn-outline" onclick="openModal('login')">Inicia Sesión</button>
-        <button class="btn btn-primary" onclick="openModal('register')">Regístrate Gratis</button>
+      </button>
+
+      <nav class="nav-actions" id="nav-auth">
+        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-login">Iniciar Sesión</button>
+        <button type="button" class="btn btn-primary btn-sm" id="nav-btn-register">Registrarse</button>
       </nav>
-      <nav class="nav-actions hidden" id="nav-user">
-        <button class="btn-link" onclick="navigateTo('dashboard')">Mi Panel</button>
-        <button class="btn-link" onclick="navigateTo('catalog')">Catálogo</button>
-        <button class="btn btn-outline btn-sm" onclick="logout()">Salir</button>
+
+      <nav class="nav-actions hidden" id="nav-session">
+        <span class="profile-chip" id="nav-profile-badge">Participante</span>
+        <button type="button" class="btn-link" id="nav-btn-dashboard">Panel</button>
+        <button type="button" class="btn-link" id="nav-btn-catalog">Catálogo</button>
+        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout">Salir</button>
       </nav>
     </div>
   </header>
 
-  <!-- VISTA 1: LANDING PAGE (VISITANTE) -->
-  <main id="view-landing">
-    <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-text">
-          <span class="badge">Programa de Recompensas</span>
-          <h1>Registra tu ticket de compra y <span>gana grandes premios</span></h1>
-          <p>Todas tus compras de productos de la familia Nutella te dan puntos para canjearlos por recompensas exclusivas.</p>
-          <div class="hero-cta">
-            <button class="btn btn-primary btn-lg" onclick="openModal('register')">Regístrate Gratis &raquo;</button>
-            <button class="btn btn-secondary btn-lg" onclick="openModal('login')">Ya tengo cuenta</button>
-          </div>
-        </div>
-        <div class="hero-card-preview">
-          <div class="promo-card">
-            <div class="promo-header">
-              <span>Nivel 2</span>
-              <strong>6,000 pts</strong>
-            </div>
-            <p class="promo-greeting">¡Nutella premia tu lealtad!</p>
-            <div class="progress-bar"><div class="progress-fill" style="width: 65%;"></div></div>
-            <small>Estás a pocos puntos de tu próximo premio</small>
-          </div>
-        </div>
-      </div>
-    </section>
+  <!-- PANTALLA PRINCIPAL: INICIO DE SESIÓN / REGISTRO -->
+  <main id="view-auth" class="auth-main fade-in">
+    <div class="container auth-layout">
+      <!-- COLUMNA IZQUIERDA: MARCA Y PROGRESO DE ACCESO -->
+      <section class="auth-brand-panel">
+        <span class="badge">Nutella Contigo • Plan de Lealtad</span>
+        <h1>Tu lealtad tiene <span>grandes recompensas</span></h1>
+        <p>
+          Inicia sesión o regístrate con tu correo y WhatsApp para recibir códigos, acumular puntos por tus compras en PDV y canjear premios.
+        </p>
 
-    <!-- ¿CÓMO PARTICIPAR? -->
-    <section class="steps-section">
-      <div class="container">
-        <h2 class="section-title">¿Cómo participar?</h2>
-        <p class="section-subtitle">Escanea el QR en tu Punto de Venta favorito y sigue estos pasos:</p>
-        <div class="steps-grid">
-          <div class="step-card">
-            <div class="step-number">1</div>
-            <h3>Toma una foto</h3>
-            <p>Captura una foto clara y legible de tu ticket de compra.</p>
+        <div class="access-progress-card">
+          <div class="access-progress-header">
+            <span id="step-indicator-text">Paso 1 de 2 • Datos de acceso y WhatsApp</span>
+            <strong id="step-percent-text">50%</strong>
           </div>
-          <div class="step-card">
-            <div class="step-number">2</div>
-            <h3>Registra tus productos</h3>
-            <p>Selecciona las presentaciones Nutella adquiridas y el monto.</p>
+          <div class="progress-track">
+            <div class="progress-fill" id="auth-step-progress"></div>
           </div>
-          <div class="step-card">
-            <div class="step-number">3</div>
-            <h3>Acumula y canjea</h3>
-            <p>Suma puntos con cada compra y elige tus premios en el catálogo.</p>
+          <small id="step-helper-text">Completa tu correo, número de WhatsApp y perfil para continuar.</small>
+        </div>
+
+        <div class="mini-steps">
+          <div class="mini-step">
+            <strong>1. Correo + WhatsApp</strong>
+            <span>Recibe avisos y códigos de verificación</span>
+          </div>
+          <div class="mini-step">
+            <strong>2. Registra tickets</strong>
+            <span>Sube tu foto desde el QR de tu PDV</span>
+          </div>
+          <div class="mini-step">
+            <strong>3. Sube de nivel</strong>
+            <span>Canjea promocionales, tarjetas o viajes</span>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <!-- COLUMNA DERECHA: TARJETA DE INICIO DE SESIÓN / REGISTRO -->
+      <section class="auth-card slide-up" id="auth-card">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" id="tab-login" role="tab" aria-selected="true">
+            Iniciar Sesión
+          </button>
+          <button type="button" class="auth-tab" id="tab-register" role="tab" aria-selected="false">
+            Registrarse
+          </button>
+        </div>
+
+        <div class="auth-header">
+          <h2 id="auth-heading">Iniciar Sesión</h2>
+          <p id="auth-subheading">Accede con tu correo y número de WhatsApp o elige un proveedor.</p>
+        </div>
+
+        <!-- SELECTOR DE DOS PERFILES (AJUSTABLE DESPUÉS) -->
+        <div class="form-group">
+          <label>Selecciona tu perfil</label>
+          <div class="profile-switcher" id="profile-switcher">
+            <button type="button" class="profile-option active" data-profile="participante" id="btn-profile-participante">
+              <span class="profile-title">Participante</span>
+              <small>Tickets, puntos y canje</small>
+            </button>
+            <button type="button" class="profile-option" data-profile="operador" id="btn-profile-operador">
+              <span class="profile-title">Operador / Admin</span>
+              <small>Gestión y control de plan</small>
+            </button>
+          </div>
+        </div>
+
+        <!-- BOTONES GOOGLE Y APPLE (DISPONIBLES EN LOGIN Y REGISTRO) -->
+        <div class="social-grid">
+          <button type="button" class="btn-social" id="btn-google-auth">
+            <span class="social-icon google-badge">G</span>
+            <span id="google-btn-label">Iniciar con Google</span>
+          </button>
+          <button type="button" class="btn-social" id="btn-apple-auth">
+            <span class="social-icon apple-badge"></span>
+            <span id="apple-btn-label">Iniciar con Apple</span>
+          </button>
+        </div>
+
+        <div class="divider-line">
+          <span>o continúa con correo y WhatsApp</span>
+        </div>
+
+        <!-- FORMULARIO CORREO + WHATSAPP + CÓDIGO -->
+        <form id="auth-form" novalidate>
+          <div class="form-group hidden" id="name-group">
+            <label for="input-name">Nombre completo</label>
+            <input type="text" id="input-name" placeholder="Ej. Karina López" />
+          </div>
+
+          <div class="form-group">
+            <label for="input-email">Correo electrónico</label>
+            <input type="email" id="input-email" placeholder="nombre@correo.com" required />
+          </div>
+
+          <div class="form-group">
+            <label for="input-whatsapp">Número de WhatsApp (código de país + número)</label>
+            <div class="input-action-row">
+              <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" required />
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-send-wa-code">
+                Enviar código
+              </button>
+            </div>
+            <small class="field-hint" id="wa-code-status">
+              Te enviaremos un código de 6 dígitos por WhatsApp vinculado a tu correo.
+            </small>
+          </div>
+
+          <div class="form-group" id="wa-code-group">
+            <label for="input-wa-code">Código de verificación WhatsApp</label>
+            <input type="text" id="input-wa-code" maxlength="6" inputmode="numeric" placeholder="Ej. 482910" />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-submit-auth">
+            Iniciar Sesión
+          </button>
+        </form>
+      </section>
+    </div>
   </main>
 
-  <!-- VISTA 2: DASHBOARD DEL PARTICIPANTE -->
-  <section id="view-dashboard" class="hidden dashboard-section">
+  <!-- VISTA 2: PANEL PRINCIPAL TRAS INICIAR SESIÓN -->
+  <section id="view-dashboard" class="hidden section-pad fade-in">
     <div class="container">
       <div class="welcome-banner">
         <div>
-          <h2 id="user-greeting">¡Hola, Karina!</h2>
-          <p>Hoy es un buen día para registrar tus tickets o canjear tus puntos.</p>
+          <span class="banner-tag" id="dash-profile-tag">Perfil: Participante</span>
+          <h2 id="dash-greeting">¡Hola!</h2>
+          <p id="dash-contact-info">Correo y WhatsApp verificados</p>
         </div>
         <div class="stats-box">
           <div class="stat">
-            <span>Nivel alcanzado</span>
-            <strong id="user-level">Nivel 2</strong>
+            <span>Nivel</span>
+            <strong id="dash-level">Nivel 1</strong>
           </div>
-          <div class="stat divider"></div>
+          <div class="stat-sep"></div>
           <div class="stat">
-            <span>Puntos acumulados</span>
-            <strong id="user-points" class="text-red">6,000</strong>
+            <span>Puntos</span>
+            <strong id="dash-points" class="text-red">0</strong>
           </div>
+        </div>
+      </div>
+
+      <!-- PROGRESO HACIA SIGUIENTE NIVEL -->
+      <div class="card level-progress-card">
+        <div class="level-progress-top">
+          <strong>Progreso de puntos</strong>
+          <span id="dash-progress-label">0 / 4,000 pts para Nivel 2</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="dash-points-bar" style="width: 0%;"></div>
         </div>
       </div>
 
       <div class="dashboard-grid">
-        <!-- FORMULARIO SUBIR TICKET -->
         <div class="card">
           <h3>Registrar Ticket de Compra</h3>
-          <p class="card-desc">Sube tu comprobante para sumar puntos a tu cuenta.</p>
-          <form id="ticket-form" onsubmit="handleTicketSubmit(event)">
+          <p class="card-desc">Captura el PDV, producto Nutella, cantidad y foto del ticket.</p>
+          <form id="ticket-form">
             <div class="form-group">
-              <label>Punto de Venta (PDV) / Tienda</label>
-              <input type="text" id="pdv-name" placeholder="Ej. Chedraui, Walmart, Tienda Local..." required />
+              <label for="ticket-pdv">Punto de Venta (PDV)</label>
+              <input type="text" id="ticket-pdv" placeholder="Ej. Chedraui, HEB, Casa Ley, Tienda local" required />
             </div>
             <div class="form-row">
               <div class="form-group">
-                <label>Producto Nutella</label>
-                <select id="product-select" required>
+                <label for="ticket-product">Producto Nutella</label>
+                <select id="ticket-product">
+                  <option value="150">Nutella B-ready / Mini (+150 pts)</option>
                   <option value="200">Nutella 200g (+200 pts)</option>
                   <option value="350">Nutella 350g (+350 pts)</option>
                   <option value="650" selected>Nutella 650g (+650 pts)</option>
-                  <option value="150">Nutella B-ready / Mini (+150 pts)</option>
                 </select>
               </div>
               <div class="form-group">
-                <label>Cantidad</label>
-                <input type="number" id="product-qty" min="1" max="50" value="1" required />
+                <label for="ticket-qty">Cantidad</label>
+                <input type="number" id="ticket-qty" min="1" max="50" value="1" required />
               </div>
             </div>
             <div class="form-group">
-              <label>Foto del Ticket</label>
-              <div class="file-drop" onclick="document.getElementById('ticket-file').click()">
-                <input type="file" id="ticket-file" accept="image/*" hidden required onchange="updateFileName(this)" />
-                <span id="file-label">Haz clic para tomar o subir foto del ticket</span>
+              <label>Foto del ticket</label>
+              <div class="file-drop" id="ticket-dropzone">
+                <input type="file" id="ticket-file" accept="image/*" hidden required />
+                <span id="ticket-file-label">Toca aquí para tomar o elegir la foto del ticket</span>
               </div>
             </div>
-            <button type="submit" class="btn btn-primary btn-block">Registrar Ticket y Sumar Puntos</button>
+            <button type="submit" class="btn btn-primary btn-block" id="btn-save-ticket">
+              Guardar Ticket y Sumar Puntos
+            </button>
           </form>
         </div>
 
-        <!-- HISTORIAL RECIENTE -->
         <div class="card">
           <div class="card-header-flex">
-            <h3>Últimos Movimientos</h3>
-            <button class="btn-link" onclick="navigateTo('catalog')">Ir al Catálogo &rarr;</button>
+            <h3>Movimientos Recientes</h3>
+            <button type="button" class="btn-link" id="btn-go-catalog">Ver Catálogo &rarr;</button>
           </div>
           <ul class="history-list" id="history-list">
-            <li>
-              <div>
-                <strong>Nutella 650g (x2)</strong>
-                <small>PDV: Supermercado Norte • Validado</small>
-              </div>
-              <span class="pts-plus">+1,300 pts</span>
-            </li>
-            <li>
-              <div>
-                <strong>Nutella 350g (x1)</strong>
-                <small>PDV: Abarrotes Centro • Validado</small>
-              </div>
-              <span class="pts-plus">+350 pts</span>
-            </li>
+            <li class="empty-item">Sin movimientos registrados todavía.</li>
           </ul>
         </div>
       </div>
@@ -167,89 +244,67 @@
   </section>
 
   <!-- VISTA 3: CATÁLOGO DE PREMIOS -->
-  <section id="view-catalog" class="hidden dashboard-section">
+  <section id="view-catalog" class="hidden section-pad fade-in">
     <div class="container">
       <div class="catalog-header">
         <div>
           <h2>Catálogo de Premios</h2>
-          <p>Canjea tus puntos acumulados según tu nivel de permanencia.</p>
+          <p>Canjea tus puntos según tu nivel y etapa en el plan.</p>
         </div>
         <div class="points-pill">
-          Saldo disponible: <strong id="catalog-points">6,000 pts</strong>
+          Saldo: <strong id="catalog-points">0 pts</strong>
         </div>
       </div>
 
       <div class="catalog-grid">
-        <!-- ETAPA 1: 1 A 3 MESES -->
-        <div class="reward-card">
-          <span class="tier-tag tier-1">Nivel 1 • Promocionales</span>
+        <article class="reward-card">
+          <span class="tier-tag tier-1">1 a 3 Meses • Promocionales</span>
           <h3>Kit Desayuno Nutella</h3>
-          <p>Espátula oficial + Taza edición especial Nutella Contigo.</p>
+          <p>Espátula oficial y taza de edición especial Nutella Contigo.</p>
           <div class="reward-footer">
             <span class="cost">2,500 pts</span>
-            <button class="btn btn-primary btn-sm" onclick="redeemReward('Kit Desayuno Nutella', 2500)">Canjear</button>
+            <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Kit Desayuno Nutella" data-cost="2500">
+              Canjear
+            </button>
           </div>
-        </div>
+        </article>
 
-        <!-- ETAPA 2: 4 A 9 MESES -->
-        <div class="reward-card">
-          <span class="tier-tag tier-2">Nivel 2 • Producto / Incentivos</span>
+        <article class="reward-card">
+          <span class="tier-tag tier-2">4 a 9 Meses • Producto / Incentivos</span>
           <h3>Tarjeta de Regalo $500 MXN</h3>
-          <p>Monedero electrónico válido en tiendas de autoservicio participantes.</p>
+          <p>Tarjeta de incentivo o monedero electrónico en tiendas participantes.</p>
           <div class="reward-footer">
             <span class="cost">5,500 pts</span>
-            <button class="btn btn-primary btn-sm" onclick="redeemReward('Tarjeta de Regalo $500 MXN', 5500)">Canjear</button>
+            <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Tarjeta de Regalo $500 MXN" data-cost="5500">
+              Canjear
+            </button>
           </div>
-        </div>
+        </article>
 
-        <!-- ETAPA 3: 10 A 12 MESES -->
-        <div class="reward-card">
-          <span class="tier-tag tier-3">Nivel 3 • Premios Top</span>
+        <article class="reward-card">
+          <span class="tier-tag tier-3">10 a 12 Meses • Premios Top</span>
           <h3>Escapada Familiar 4D / 3N</h3>
-          <p>Paquete de viaje 4 días y 3 noches o experiencia familiar todo incluido.</p>
+          <p>Paquete de viaje 4 días y 3 noches o experiencia familiar.</p>
           <div class="reward-footer">
             <span class="cost">15,000 pts</span>
-            <button class="btn btn-primary btn-sm" onclick="redeemReward('Escapada Familiar 4D / 3N', 15000)">Canjear</button>
+            <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Escapada Familiar 4D / 3N" data-cost="15000">
+              Canjear
+            </button>
           </div>
-        </div>
+        </article>
       </div>
     </div>
   </section>
 
-  <!-- MODAL DE REGISTRO / LOGIN -->
-  <div id="auth-modal" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <button class="modal-close" onclick="closeModal()">&times;</button>
-      <h3 id="modal-title">Regístrate Gratis</h3>
-      <p id="modal-subtitle">Únete a Nutella Contigo y empieza a acumular puntos.</p>
-      <form onsubmit="handleAuth(event)">
-        <div class="form-group" id="field-name">
-          <label>Nombre completo</label>
-          <input type="text" id="auth-name" placeholder="Ej. Karina López" />
-        </div>
-        <div class="form-group" id="field-phone">
-          <label>WhatsApp (para notificaciones de puntos y nivel)</label>
-          <input type="tel" id="auth-phone" placeholder="55 1234 5678" />
-        </div>
-        <div class="form-group">
-          <label>Correo electrónico</label>
-          <input type="email" id="auth-email" placeholder="correo@ejemplo.com" required />
-        </div>
-        <div class="form-group">
-          <label>Contraseña</label>
-          <input type="password" required placeholder="••••••••" />
-        </div>
-        <button type="submit" class="btn btn-primary btn-block" id="modal-submit">Crear Cuenta</button>
-      </form>
-    </div>
-  </div>
+  <!-- NOTIFICACIÓN FLOTANTE -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <footer class="footer">
     <div class="container">
-      <p>Nutella Contigo • Programa de Lealtad | Operado por Yello MKT Group</p>
+      <p>Nutella Contigo • Plan de Lealtad | Yello MKT Group</p>
     </div>
   </footer>
 
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
