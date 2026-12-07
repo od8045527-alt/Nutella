@@ -52,6 +52,7 @@ let currentUser = null;
 let pendingRedeem = null;
 let previewObjectUrl = null;
 let compressedPhotoDataUrl = "";
+let confettiTimer = null;
 
 function showToast(msg) {
   const toast = document.getElementById("toast");
@@ -62,6 +63,35 @@ function showToast(msg) {
   window.__toastTimer = setTimeout(() => {
     toast.classList.add("hidden");
   }, 4500);
+}
+
+function triggerConfetti() {
+  const layer = document.getElementById("confetti-layer");
+  if (!layer) return;
+
+  layer.innerHTML = "";
+  layer.classList.remove("hidden");
+
+  const colors = ["#E30613", "#FFB703", "#FB8500", "#16A34A", "#FFFFFF", "#4A2511"];
+  const totalPieces = 54;
+
+  for (let i = 0; i < totalPieces; i++) {
+    const piece = document.createElement("span");
+    piece.className = "confetti-piece";
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.backgroundColor = colors[i % colors.length];
+    piece.style.width = `${7 + Math.random() * 7}px`;
+    piece.style.height = `${10 + Math.random() * 10}px`;
+    piece.style.animationDuration = `${1.6 + Math.random() * 1.4}s`;
+    piece.style.animationDelay = `${Math.random() * 0.45}s`;
+    layer.appendChild(piece);
+  }
+
+  clearTimeout(confettiTimer);
+  confettiTimer = setTimeout(() => {
+    layer.classList.add("hidden");
+    layer.innerHTML = "";
+  }, 3400);
 }
 
 function normalizePhone(phone) {
@@ -394,7 +424,11 @@ function closeTicketsModal() {
 }
 
 function openRedeemModal(rewardName, cost) {
-  if (!currentUser) return;
+  if (!currentUser) {
+    showToast("Inicia sesión para realizar un canje.");
+    return;
+  }
+
   const available = Number(currentUser.points || 0);
   if (available < cost) {
     showToast(`Te faltan ${(cost - available).toLocaleString()} pts para "${rewardName}".`);
@@ -403,22 +437,31 @@ function openRedeemModal(rewardName, cost) {
 
   pendingRedeem = { rewardName, cost };
 
+  document.getElementById("redeem-modal-title").textContent = "Confirmar Canje y Envío";
   document.getElementById("redeem-modal-reward-info").textContent =
     `${rewardName} (${cost.toLocaleString()} pts)`;
   document.getElementById("redeem-cost-label").textContent = `${cost.toLocaleString()} pts`;
   document.getElementById("redeem-after-label").textContent =
     `${(available - cost).toLocaleString()} pts`;
 
+  document.getElementById("redeem-address").value = "";
+  document.getElementById("redeem-zip").value = "";
   document.getElementById("redeem-phone").value = currentUser.whatsapp || "";
+  document.getElementById("redeem-notes").value = "";
   document.getElementById("redeem-alert-box").classList.add("hidden");
   document.getElementById("redeem-wa-link").classList.add("hidden");
-  document.getElementById("btn-confirm-redeem").disabled = false;
+
+  const confirmBtn = document.getElementById("btn-confirm-redeem");
+  confirmBtn.disabled = false;
+  confirmBtn.classList.remove("hidden");
 
   const modal = document.getElementById("redeem-modal");
   if (modal) {
     modal.classList.remove("hidden");
     syncBodyScrollLock();
-    document.getElementById("redeem-address")?.focus();
+    setTimeout(() => {
+      document.getElementById("redeem-address")?.focus();
+    }, 60);
   }
 }
 
@@ -931,7 +974,7 @@ async function handleRedeemSubmit(e) {
     showToast(`Te faltan ${(cost - available).toLocaleString()} pts para "${rewardName}".`);
     return;
   }
-  if (!address || address.length < 8) {
+  if (!address || address.length < 6) {
     showToast("Ingresa la dirección completa de envío.");
     return;
   }
@@ -1008,13 +1051,17 @@ async function handleRedeemSubmit(e) {
     renderSessionUI();
     await loadMovements();
 
+    const firstName = (currentUser.name || currentUser.email || "Usuario").split(" ")[0];
     const alertBox = document.getElementById("redeem-alert-box");
+    const congratsTitle = document.getElementById("redeem-congrats-title");
     const alertText = document.getElementById("redeem-alert-text");
     const waLink = document.getElementById("redeem-wa-link");
 
+    congratsTitle.textContent = `¡Felicidades, ${firstName}! Canje completado`;
     alertText.textContent =
-      `Aviso generado para "${rewardName}". Dirección registrada: ${address}, CP ${zip} (Tel: ${phone}).`;
+      `Tu premio "${rewardName}" quedó registrado con aviso de envío a: ${address}, CP ${zip} (Tel: ${phone}).`;
     alertBox.classList.remove("hidden");
+    confirmBtn.classList.add("hidden");
 
     const cleanTargetPhone = normalizePhone(notifyTarget);
     if (cleanTargetPhone.length >= 8) {
@@ -1034,10 +1081,8 @@ async function handleRedeemSubmit(e) {
       waLink.classList.add("hidden");
     }
 
-    document.getElementById("redeem-address").value = "";
-    document.getElementById("redeem-zip").value = "";
-    document.getElementById("redeem-notes").value = "";
-    showToast(`Canje confirmado y aviso registrado: ${rewardName}.`);
+    triggerConfetti();
+    showToast(`¡Felicidades! Canje confirmado: ${rewardName}.`);
   } catch (err) {
     console.error(err);
     showToast("Error al procesar el canje.");
@@ -1194,8 +1239,10 @@ function updateCatalogCards(pts) {
     const canAfford = pts >= cost;
 
     if (btn) {
-      btn.disabled = !canAfford;
-      btn.textContent = canAfford ? "Canjear" : "Puntos insuficientes";
+      btn.disabled = false;
+      btn.classList.toggle("btn-outline", !canAfford);
+      btn.classList.toggle("btn-primary", canAfford);
+      btn.textContent = canAfford ? "Canjear" : "Ver / Canjear";
     }
     if (note) {
       if (canAfford) {
