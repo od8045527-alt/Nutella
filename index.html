@@ -377,8 +377,10 @@
     </div>
   </div>
 
-  <!-- VENTANA EMERGENTE (MODAL) PARA CANJE Y DATOS DE ENVÍO -->
+  <!-- VENTANA EMERGENTE (MODAL) PARA CANJE, ENVÍO Y FELICIDADES -->
   <div class="modal-backdrop redeem-modal-backdrop hidden" id="redeem-modal" role="dialog" aria-modal="true" aria-labelledby="redeem-modal-title">
+    <div class="confetti-layer hidden" id="confetti-layer" aria-hidden="true"></div>
+
     <div class="modal-dialog redeem-modal-dialog slide-up">
       <div class="modal-header">
         <div>
@@ -426,6 +428,7 @@
         </div>
 
         <div class="redeem-alert-box hidden" id="redeem-alert-box">
+          <strong class="congrats-heading" id="redeem-congrats-title">¡Felicidades por tu canje!</strong>
           <p id="redeem-alert-text"></p>
           <a id="redeem-wa-link" class="btn btn-secondary btn-sm hidden" target="_blank" rel="noopener noreferrer">
             Enviar aviso por WhatsApp
@@ -434,7 +437,7 @@
 
         <div class="modal-footer modal-footer-inline">
           <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-redeem">
-            Cancelar
+            Cerrar
           </button>
           <button type="submit" class="btn btn-primary btn-sm" id="btn-confirm-redeem">
             Confirmar Canje y Avisar
