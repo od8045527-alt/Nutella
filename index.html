@@ -10,8 +10,19 @@
 </head>
 <body>
 
-  <div class="top-progress-track" aria-hidden="true">
-    <div class="top-progress-bar" id="top-progress-bar"></div>
+  <!-- PANTALLA DE CARGA INICIAL DEL SISTEMA -->
+  <div class="splash-screen" id="splash-screen" aria-live="polite">
+    <div class="splash-card">
+      <div class="splash-logo">
+        <span class="logo-n">n</span><span class="logo-utella">utella</span>
+        <span class="logo-sub">Contigo</span>
+      </div>
+      <p class="splash-text" id="splash-status-text">Cargando plan de lealtad...</p>
+      <div class="splash-track">
+        <div class="splash-fill" id="splash-progress-fill"></div>
+      </div>
+      <span class="splash-pct" id="splash-percent-label">0%</span>
+    </div>
   </div>
 
   <header class="navbar">
@@ -30,13 +41,14 @@
         <span class="profile-chip" id="nav-profile-badge">Participante</span>
         <button type="button" class="btn-link" id="nav-btn-dashboard">Panel</button>
         <button type="button" class="btn-link" id="nav-btn-catalog">Catálogo</button>
-        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout">Salir</button>
+        <button type="button" class="btn-outline btn-sm" id="nav-btn-logout">Salir</button>
       </nav>
     </div>
   </header>
 
   <main id="view-auth" class="auth-main fade-in">
     <div class="container auth-layout">
+      <!-- PANEL IZQUIERDO: FRASES + IMAGEN RELACIONADA CON NUTELLA -->
       <section class="auth-brand-panel">
         <span class="badge">Nutella Contigo • Plan de Lealtad</span>
         <h1>Tu lealtad tiene <span>grandes recompensas</span></h1>
@@ -44,33 +56,55 @@
           Inicia sesión con tu correo y contraseña, o regístrate guardando tu WhatsApp desde el primer día.
         </p>
 
-        <div class="access-progress-card">
-          <div class="access-progress-header">
-            <span id="step-indicator-text">Paso 1 de 2 • Credenciales de acceso</span>
-            <strong id="step-percent-text">35%</strong>
+        <div class="nutella-showcase-card">
+          <div class="nutella-visual-box">
+            <!-- Puedes reemplazar este bloque por <img src="./tu-imagen-nutella.jpg" alt="Nutella Contigo" class="nutella-photo" /> -->
+            <svg class="nutella-svg" viewBox="0 0 220 220" role="img" aria-label="Frasco de crema de avellanas estilo Nutella con avellanas">
+              <defs>
+                <linearGradient id="chocoGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#6B361A" />
+                  <stop offset="100%" stop-color="#3B1A09" />
+                </linearGradient>
+                <linearGradient id="glassShine" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.35" />
+                  <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <circle cx="110" cy="116" r="88" fill="#FFF1EE" />
+              <!-- Tapa -->
+              <rect x="64" y="34" width="92" height="24" rx="7" fill="#171717" />
+              <rect x="68" y="38" width="84" height="5" rx="2" fill="#FFFFFF" fill-opacity="0.18" />
+              <!-- Frasco -->
+              <path d="M58 64 C58 58, 162 58, 162 64 L168 176 C168 184, 160 190, 150 190 L70 190 C60 190, 52 184, 52 176 Z" fill="url(#chocoGrad)" />
+              <!-- Etiqueta -->
+              <rect x="62" y="92" width="96" height="58" rx="8" fill="#FFFFFF" />
+              <rect x="67" y="97" width="86" height="48" rx="5" fill="none" stroke="#E30613" stroke-width="2" />
+              <text x="110" y="126" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="22" fill="#E30613">nutella</text>
+              <text x="110" y="140" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="8.5" letter-spacing="1.2" fill="#3B1A09">CONTIGO</text>
+              <!-- Brillo cristal -->
+              <rect x="64" y="66" width="16" height="116" rx="8" fill="url(#glassShine)" />
+              <!-- Avellanas decorativas -->
+              <ellipse cx="42" cy="176" rx="15" ry="12" transform="rotate(-18 42 176)" fill="#8C4A27" />
+              <path d="M30 168 Q42 158 55 168" stroke="#4A2511" stroke-width="4" fill="none" stroke-linecap="round" />
+              <ellipse cx="178" cy="178" rx="13" ry="10.5" transform="rotate(20 178 178)" fill="#A15A34" />
+              <path d="M167 170 Q178 161 189 170" stroke="#4A2511" stroke-width="3.5" fill="none" stroke-linecap="round" />
+            </svg>
           </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="auth-step-progress"></div>
-          </div>
-          <small id="step-helper-text">Ingresa tu correo y contraseña para entrar.</small>
-        </div>
 
-        <div class="mini-steps">
-          <div class="mini-step">
-            <strong>1. Acceso simple</strong>
-            <span>WhatsApp solo al registrar o recuperar</span>
-          </div>
-          <div class="mini-step">
-            <strong>2. Registra tickets</strong>
-            <span>Sube tu foto desde el QR de tu PDV</span>
-          </div>
-          <div class="mini-step">
-            <strong>3. Sube de nivel</strong>
-            <span>Canjea promocionales, tarjetas o viajes</span>
+          <div class="nutella-quotes">
+            <blockquote class="brand-quote">
+              “Cada mañana empieza mejor cuando compartes lo que te gusta.”
+            </blockquote>
+            <ul class="phrase-list">
+              <li>Suma puntos registrando tus compras en cada visita.</li>
+              <li>Desbloquea recompensas pensadas para disfrutar más.</li>
+              <li>Tu cuenta segura y lista en segundos desde cualquier dispositivo.</li>
+            </ul>
           </div>
         </div>
       </section>
 
+      <!-- TARJETA DE ACCESO -->
       <section class="auth-card slide-up" id="auth-card">
         <div class="auth-tabs" role="tablist">
           <button type="button" class="auth-tab active" id="tab-login" role="tab" aria-selected="true">
@@ -111,7 +145,6 @@
           <span id="divider-label">o entra con correo y contraseña</span>
         </div>
 
-        <!-- FORMULARIO PRINCIPAL (LOGIN / REGISTRO) -->
         <form id="auth-form" novalidate>
           <div class="form-group hidden" id="name-group">
             <label for="input-name">Nombre completo</label>
@@ -133,7 +166,6 @@
             <input type="password" id="input-password" placeholder="Mínimo 6 caracteres" autocomplete="current-password" required />
           </div>
 
-          <!-- SOLO VISIBLE EN REGISTRO -->
           <div class="form-group hidden" id="whatsapp-group">
             <label for="input-whatsapp">Número de WhatsApp</label>
             <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" autocomplete="tel" />
@@ -147,7 +179,6 @@
           </button>
         </form>
 
-        <!-- PANEL DE RECUPERACIÓN SI SE OLVIDA LA CONTRASEÑA -->
         <form id="recovery-form" class="recovery-box hidden" novalidate>
           <div class="recovery-header">
             <h3>Recuperar contraseña</h3>
