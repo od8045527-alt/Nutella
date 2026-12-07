@@ -32,16 +32,16 @@
         <span class="logo-sub">Contigo</span>
       </button>
 
-      <nav class="nav-actions" id="nav-auth">
+      <nav class="nav-actions" id="nav-auth" aria-label="Acciones de cuenta">
         <button type="button" class="btn btn-outline btn-sm" id="nav-btn-login">Iniciar Sesión</button>
         <button type="button" class="btn btn-primary btn-sm" id="nav-btn-register">Registrarse</button>
       </nav>
 
-      <nav class="nav-actions hidden" id="nav-session">
+      <nav class="nav-actions hidden" id="nav-session" aria-label="Navegación de sesión">
         <span class="profile-chip" id="nav-profile-badge">Participante</span>
         <button type="button" class="btn-link" id="nav-btn-dashboard">Panel</button>
         <button type="button" class="btn-link" id="nav-btn-catalog">Catálogo</button>
-        <button type="button" class="btn-outline btn-sm" id="nav-btn-logout">Salir</button>
+        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout">Salir</button>
       </nav>
     </div>
   </header>
@@ -96,20 +96,6 @@
         <div class="auth-header">
           <h2 id="auth-heading">Iniciar Sesión</h2>
           <p id="auth-subheading">Ingresa tu correo y contraseña o continúa con Google.</p>
-        </div>
-
-        <div class="form-group">
-          <label class="group-label">Selecciona tu perfil</label>
-          <div class="profile-switcher" id="profile-switcher">
-            <button type="button" class="profile-option active" data-profile="participante" id="btn-profile-participante">
-              <span class="profile-title">Participante</span>
-              <small>Tickets, puntos y canje</small>
-            </button>
-            <button type="button" class="profile-option" data-profile="operador" id="btn-profile-operador">
-              <span class="profile-title">Operador / Admin</span>
-              <small>Gestión y control de plan</small>
-            </button>
-          </div>
         </div>
 
         <div class="social-row">
