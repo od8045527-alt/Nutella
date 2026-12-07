@@ -32,13 +32,10 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-const PROFILE_LABELS = {
-  participante: "Participante",
-  operador: "Operador / Admin"
-};
+const DEFAULT_PROFILE = "participante";
+const PROFILE_LABEL = "Participante";
 
 let authMode = "login";
-let selectedProfile = "participante";
 let currentUser = null;
 
 function showToast(msg) {
@@ -156,13 +153,6 @@ function setAuthMode(mode) {
   showView("auth");
 }
 
-function setProfile(profileKey) {
-  selectedProfile = profileKey;
-  document.getElementById("btn-profile-participante").classList.toggle("active", profileKey === "participante");
-  document.getElementById("btn-profile-operador").classList.toggle("active", profileKey === "operador");
-  showToast(`Perfil seleccionado: ${PROFILE_LABELS[profileKey]}`);
-}
-
 function showView(viewName) {
   if ((viewName === "dashboard" || viewName === "catalog") && !currentUser) {
     showView("auth");
@@ -232,7 +222,7 @@ async function handleAuthFormSubmit(e) {
         email,
         whatsapp,
         password,
-        profile: selectedProfile,
+        profile: DEFAULT_PROFILE,
         provider: "email_password",
         points: existingPoints,
         level: calculateLevel(existingPoints),
@@ -261,7 +251,7 @@ async function handleAuthFormSubmit(e) {
       email,
       whatsapp: resolvedWhatsapp,
       password: existingData.password || password,
-      profile: selectedProfile,
+      profile: DEFAULT_PROFILE,
       provider: existingData.provider || "email_password",
       points: existingPoints,
       level: calculateLevel(existingPoints),
@@ -271,7 +261,7 @@ async function handleAuthFormSubmit(e) {
 
     await setDoc(userRef, payload, { merge: true });
     await enterSessionWithData(existingData, payload);
-    showToast(`Sesión iniciada como ${PROFILE_LABELS[selectedProfile]} (${email}).`);
+    showToast(`Sesión iniciada (${email}).`);
   } catch (err) {
     console.error("Error en autenticación:", err);
     showToast("Error al conectar con Firestore.");
@@ -321,7 +311,7 @@ async function handleRecoverySubmit(e) {
       ...existingData,
       whatsapp: existingData.whatsapp || whatsapp,
       password: newPassword,
-      profile: selectedProfile,
+      profile: DEFAULT_PROFILE,
       updatedAt: serverTimestamp()
     };
 
@@ -361,7 +351,7 @@ async function handleGoogleAuth() {
       name: document.getElementById("input-name").value.trim() || existingData.name || fbUser.displayName || cleanEmail.split("@")[0],
       email: cleanEmail,
       whatsapp: existingData.whatsapp || inputWa || fbUser.phoneNumber || "",
-      profile: selectedProfile,
+      profile: DEFAULT_PROFILE,
       provider: "google",
       points: existingPoints,
       level: calculateLevel(existingPoints),
@@ -415,7 +405,7 @@ async function handleTicketSubmit(e) {
       userId: currentUser.id,
       email: currentUser.email,
       whatsapp: currentUser.whatsapp || "",
-      profile: currentUser.profile || selectedProfile,
+      profile: DEFAULT_PROFILE,
       pdv,
       product: productLabel,
       quantity: qty,
@@ -548,15 +538,14 @@ function renderSessionUI() {
 
   if (!logged) return;
 
-  const profileName = PROFILE_LABELS[currentUser.profile || selectedProfile] || "Participante";
   const firstName = (currentUser.name || "Usuario").split(" ")[0];
   const pts = currentUser.points || 0;
   const lvl = calculateLevel(pts);
   const nextGoal = pts < 4000 ? 4000 : pts < 10000 ? 10000 : 15000;
   const pct = Math.min(100, Math.round((pts / nextGoal) * 100));
 
-  document.getElementById("nav-profile-badge").textContent = profileName;
-  document.getElementById("dash-profile-tag").textContent = `Perfil: ${profileName}`;
+  document.getElementById("nav-profile-badge").textContent = PROFILE_LABEL;
+  document.getElementById("dash-profile-tag").textContent = `Perfil: ${PROFILE_LABEL}`;
   document.getElementById("dash-greeting").textContent = `¡Hola, ${firstName}!`;
   document.getElementById("dash-contact-info").textContent = currentUser.whatsapp
     ? `${currentUser.email} • WhatsApp: ${currentUser.whatsapp}`
@@ -579,9 +568,6 @@ function bindEvents() {
   document.getElementById("nav-btn-register").addEventListener("click", () => jumpToAuthCard("register"));
   document.getElementById("tab-login").addEventListener("click", () => setAuthMode("login"));
   document.getElementById("tab-register").addEventListener("click", () => setAuthMode("register"));
-
-  document.getElementById("btn-profile-participante").addEventListener("click", () => setProfile("participante"));
-  document.getElementById("btn-profile-operador").addEventListener("click", () => setProfile("operador"));
 
   document.getElementById("btn-google-auth").addEventListener("click", handleGoogleAuth);
 
