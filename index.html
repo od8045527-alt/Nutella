@@ -50,15 +50,15 @@
             <strong id="step-percent-text">35%</strong>
           </div>
           <div class="progress-track">
-            <div class="progress-fill" id="auth-step-progress" style="width: 35%;"></div>
+            <div class="progress-fill" id="auth-step-progress"></div>
           </div>
           <small id="step-helper-text">Ingresa tu correo y contraseña para entrar.</small>
         </div>
 
         <div class="mini-steps">
           <div class="mini-step">
-            <strong>1. Acceso rápido</strong>
-            <span>WhatsApp solo en registro o recuperación</span>
+            <strong>1. Acceso simple</strong>
+            <span>WhatsApp solo al registrar o recuperar</span>
           </div>
           <div class="mini-step">
             <strong>2. Registra tickets</strong>
@@ -87,7 +87,7 @@
         </div>
 
         <div class="form-group">
-          <label>Selecciona tu perfil</label>
+          <label class="group-label">Selecciona tu perfil</label>
           <div class="profile-switcher" id="profile-switcher">
             <button type="button" class="profile-option active" data-profile="participante" id="btn-profile-participante">
               <span class="profile-title">Participante</span>
@@ -133,12 +133,12 @@
             <input type="password" id="input-password" placeholder="Mínimo 6 caracteres" autocomplete="current-password" required />
           </div>
 
-          <!-- SOLO VISIBLE EN MODO REGISTRO -->
+          <!-- SOLO VISIBLE EN REGISTRO -->
           <div class="form-group hidden" id="whatsapp-group">
-            <label for="input-whatsapp">Número de WhatsApp (solo para registro)</label>
+            <label for="input-whatsapp">Número de WhatsApp</label>
             <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" autocomplete="tel" />
             <small class="field-hint">
-              Quedará guardado en tu cuenta; no volverá a pedirse al iniciar sesión.
+              Se guarda en tu perfil para futuros accesos o recuperación de contraseña.
             </small>
           </div>
 
@@ -156,7 +156,7 @@
             </button>
           </div>
           <p class="recovery-desc">
-            Verifica tu correo y el número de WhatsApp registrado para asignar una nueva contraseña.
+            Confirma tu correo y el WhatsApp que registraste para asignar una nueva contraseña.
           </p>
 
           <div class="form-group">
@@ -238,7 +238,7 @@
               </div>
             </div>
             <div class="form-group">
-              <label>Foto del ticket</label>
+              <label class="group-label">Foto del ticket</label>
               <div class="file-drop" id="ticket-dropzone">
                 <input type="file" id="ticket-file" accept="image/*" hidden required />
                 <span id="ticket-file-label">Toca aquí para tomar o elegir la foto del ticket</span>
