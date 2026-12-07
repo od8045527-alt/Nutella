@@ -31,7 +31,7 @@ const PROFILE_LABELS = {
   operador: "Operador / Admin"
 };
 
-let authMode = "login"; // Inicia directo en Inicio de Sesión
+let authMode = "login";
 let selectedProfile = "participante";
 let generatedWaCode = null;
 let currentUser = null;
