@@ -41,12 +41,14 @@ try {
 }
 
 const DEFAULT_PROFILE = "participante";
-const PROFILE_LABEL = "Participante";
 const LOCAL_USERS_KEY = "nutella_contigo_users_v1";
 const LOCAL_MOVES_KEY = "nutella_contigo_moves_v1";
+const SESSION_USER_KEY = "nutella_contigo_active_user_v1";
 
 let authMode = "login";
+let movementFilter = "all";
 let currentUser = null;
+let previewObjectUrl = null;
 
 function showToast(msg) {
   const toast = document.getElementById("toast");
@@ -65,6 +67,12 @@ function normalizePhone(phone) {
 
 function getUserDocId(email) {
   return email.trim().toLowerCase().replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function formatDateShort(ts) {
+  const d = ts ? new Date(ts) : new Date();
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("es-MX", { day: "2-digit", month: "short" });
 }
 
 function readLocalUsers() {
@@ -95,6 +103,18 @@ function saveLocalUser(userObj) {
   }
 }
 
+function persistActiveSession(userObj) {
+  try {
+    if (userObj) {
+      localStorage.setItem(SESSION_USER_KEY, userObj.id);
+    } else {
+      localStorage.removeItem(SESSION_USER_KEY);
+    }
+  } catch (e) {
+    console.warn("No se pudo actualizar sesión activa:", e);
+  }
+}
+
 function readLocalMovements(userId) {
   try {
     const all = JSON.parse(localStorage.getItem(LOCAL_MOVES_KEY) || "{}");
@@ -110,9 +130,9 @@ function saveLocalMovement(userId, movement) {
     const list = Array.isArray(all[userId]) ? all[userId] : [];
     list.unshift({
       ...movement,
-      ts: Date.now()
+      ts: movement.ts || Date.now()
     });
-    all[userId] = list.slice(0, 20);
+    all[userId] = list.slice(0, 30);
     localStorage.setItem(LOCAL_MOVES_KEY, JSON.stringify(all));
   } catch (e) {
     console.warn("No se pudo guardar movimiento local:", e);
@@ -208,9 +228,60 @@ function calculateLevel(points) {
   return "Nivel 1";
 }
 
+function setTicketDateDefault() {
+  const dateInput = document.getElementById("ticket-date");
+  if (dateInput && !dateInput.value) {
+    const today = new Date().toISOString().split("T")[0];
+    dateInput.value = today;
+  }
+}
+
+function clearTicketPhoto() {
+  const fileInput = document.getElementById("ticket-file");
+  const label = document.getElementById("ticket-file-label");
+  const box = document.getElementById("ticket-preview-box");
+  const img = document.getElementById("ticket-preview-img");
+
+  if (fileInput) fileInput.value = "";
+  if (label) label.textContent = "Toca aquí para tomar o elegir la foto del ticket";
+  if (img) img.removeAttribute("src");
+  if (box) box.classList.add("hidden");
+
+  if (previewObjectUrl) {
+    URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = null;
+  }
+}
+
+function handleTicketFileChange(e) {
+  const file = e.target.files?.[0];
+  const label = document.getElementById("ticket-file-label");
+  const box = document.getElementById("ticket-preview-box");
+  const img = document.getElementById("ticket-preview-img");
+
+  if (previewObjectUrl) {
+    URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = null;
+  }
+
+  if (!file) {
+    clearTicketPhoto();
+    return;
+  }
+
+  label.textContent = `Archivo: ${file.name}`;
+  if (file.type.startsWith("image/") && img && box) {
+    previewObjectUrl = URL.createObjectURL(file);
+    img.src = previewObjectUrl;
+    box.classList.remove("hidden");
+  }
+}
+
 async function enterSessionWithData(existingData, payload) {
   currentUser = { ...existingData, ...payload };
   saveLocalUser(currentUser);
+  persistActiveSession(currentUser);
+  setTicketDateDefault();
   showView("dashboard");
   await loadMovements();
 }
@@ -243,8 +314,7 @@ async function handleAuthFormSubmit(e) {
   try {
     if (db) {
       try {
-        const userRef = doc(db, "participants", userId);
-        const snap = await getDoc(userRef);
+        const snap = await getDoc(doc(db, "participants", userId));
         if (snap.exists()) {
           existingData = { ...existingData, ...snap.data() };
         }
@@ -281,9 +351,8 @@ async function handleAuthFormSubmit(e) {
       let savedCloud = false;
       if (db) {
         try {
-          const userRef = doc(db, "participants", userId);
           await setDoc(
-            userRef,
+            doc(db, "participants", userId),
             {
               ...sessionPayload,
               updatedAt: serverTimestamp(),
@@ -330,9 +399,8 @@ async function handleAuthFormSubmit(e) {
 
     if (db) {
       try {
-        const userRef = doc(db, "participants", userId);
         await setDoc(
-          userRef,
+          doc(db, "participants", userId),
           {
             ...sessionPayload,
             updatedAt: serverTimestamp(),
@@ -521,6 +589,7 @@ async function handleGoogleAuth() {
 
 function handleLogout() {
   currentUser = null;
+  persistActiveSession(null);
   document.getElementById("input-password").value = "";
   setAuthMode("login");
   showToast("Sesión cerrada.");
@@ -532,26 +601,46 @@ async function handleTicketSubmit(e) {
   if (!currentUser) return;
 
   const btn = document.getElementById("btn-save-ticket");
+  const pdv = document.getElementById("ticket-pdv").value.trim();
+  const select = document.getElementById("ticket-product");
+  const ptsPerUnit = parseInt(select.value, 10);
+  const productLabel = select.options[select.selectedIndex].text.split(" (")[0];
+  const qty = parseInt(document.getElementById("ticket-qty").value, 10) || 0;
+  const folio = document.getElementById("ticket-folio").value.trim();
+  const ticketDate = document.getElementById("ticket-date").value;
+  const fileInput = document.getElementById("ticket-file");
+  const fileName = fileInput.files[0] ? fileInput.files[0].name : "sin foto";
+
+  if (!pdv) {
+    showToast("Ingresa el punto de venta (PDV).");
+    return;
+  }
+  if (qty < 1 || qty > 50) {
+    showToast("La cantidad debe ser entre 1 y 50.");
+    return;
+  }
+
   btn.disabled = true;
 
   try {
-    const pdv = document.getElementById("ticket-pdv").value.trim();
-    const select = document.getElementById("ticket-product");
-    const ptsPerUnit = parseInt(select.value, 10);
-    const productLabel = select.options[select.selectedIndex].text.split(" (")[0];
-    const qty = parseInt(document.getElementById("ticket-qty").value, 10) || 1;
-    const fileInput = document.getElementById("ticket-file");
-    const fileName = fileInput.files[0] ? fileInput.files[0].name : "ticket.jpg";
-
     const earned = ptsPerUnit * qty;
     const newPoints = Number(currentUser.points || 0) + earned;
     const newLevel = calculateLevel(newPoints);
+    const nowTs = Date.now();
+    const extraParts = [
+      `PDV: ${pdv}`,
+      folio ? `Folio: ${folio}` : "",
+      ticketDate ? `Fecha: ${ticketDate}` : formatDateShort(nowTs),
+      fileName !== "sin foto" ? fileName : ""
+    ].filter(Boolean);
 
     const movementRecord = {
       userId: currentUser.id,
+      type: "earned",
       title: `${productLabel} (x${qty})`,
-      subtitle: `PDV: ${pdv} • ${fileName}`,
-      pointsDelta: earned
+      subtitle: extraParts.join(" • "),
+      pointsDelta: earned,
+      ts: nowTs
     };
 
     saveLocalMovement(currentUser.id, movementRecord);
@@ -569,6 +658,8 @@ async function handleTicketSubmit(e) {
           pdv,
           product: productLabel,
           quantity: qty,
+          folio,
+          purchaseDate: ticketDate || "",
           pointsEarned: earned,
           ticketFileName: fileName,
           createdAt: serverTimestamp()
@@ -589,8 +680,12 @@ async function handleTicketSubmit(e) {
       }
     }
 
-    e.target.reset();
-    document.getElementById("ticket-file-label").textContent = "Toca aquí para tomar o elegir la foto del ticket";
+    document.getElementById("ticket-pdv").value = "";
+    document.getElementById("ticket-qty").value = "1";
+    document.getElementById("ticket-folio").value = "";
+    clearTicketPhoto();
+    setTicketDateDefault();
+
     renderSessionUI();
     await loadMovements();
     showToast(`Ticket guardado: +${earned.toLocaleString()} pts.`);
@@ -614,12 +709,15 @@ async function handleRedeem(rewardName, cost) {
   try {
     const newPoints = available - cost;
     const newLevel = calculateLevel(newPoints);
+    const nowTs = Date.now();
 
     const movementRecord = {
       userId: currentUser.id,
+      type: "spent",
       title: `Canje: ${rewardName}`,
-      subtitle: "Canje solicitado en catálogo",
-      pointsDelta: -cost
+      subtitle: `Canjeado • ${formatDateShort(nowTs)}`,
+      pointsDelta: -cost,
+      ts: nowTs
     };
 
     saveLocalMovement(currentUser.id, movementRecord);
@@ -662,6 +760,40 @@ async function handleRedeem(rewardName, cost) {
   }
 }
 
+function renderFilteredMovements(rows) {
+  const list = document.getElementById("history-list");
+  if (!list) return;
+
+  const filtered = rows.filter((item) => {
+    const delta = Number(item.pointsDelta || 0);
+    if (movementFilter === "earned") return delta >= 0;
+    if (movementFilter === "spent") return delta < 0;
+    return true;
+  });
+
+  if (!filtered.length) {
+    list.innerHTML = '<li class="empty-item">Sin movimientos en este filtro.</li>';
+    return;
+  }
+
+  list.innerHTML = "";
+  filtered.slice(0, 10).forEach((item) => {
+    const li = document.createElement("li");
+    const delta = Number(item.pointsDelta || 0);
+    const positive = delta >= 0;
+    li.innerHTML = `
+      <div>
+        <strong>${item.title}</strong>
+        <small>${item.subtitle || ""}</small>
+      </div>
+      <span class="${positive ? "pts-plus" : "pts-minus"}">
+        ${positive ? "+" : ""}${delta.toLocaleString()} pts
+      </span>
+    `;
+    list.appendChild(li);
+  });
+}
+
 async function loadMovements() {
   if (!currentUser) return;
   const list = document.getElementById("history-list");
@@ -678,11 +810,11 @@ async function loadMovements() {
         const data = d.data();
         cloudRows.push({
           ...data,
-          ts: data.createdAt?.toMillis?.() || 0
+          ts: data.createdAt?.toMillis?.() || data.ts || 0
         });
       });
 
-      if (cloudRows.length > 0) {
+      if (cloudRows.length > rows.length) {
         rows = cloudRows;
       }
     } catch (err) {
@@ -691,27 +823,38 @@ async function loadMovements() {
   }
 
   rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  window.__currentUserMovements = rows;
 
-  if (!rows.length) {
-    list.innerHTML = '<li class="empty-item">Sin movimientos registrados todavía.</li>';
-    return;
-  }
+  const earnedCount = rows.filter((r) => Number(r.pointsDelta || 0) >= 0).length;
+  const spentCount = rows.filter((r) => Number(r.pointsDelta || 0) < 0).length;
+  const ticketsEl = document.getElementById("dash-tickets-count");
+  const redeemsEl = document.getElementById("dash-redeems-count");
+  if (ticketsEl) ticketsEl.textContent = String(earnedCount);
+  if (redeemsEl) redeemsEl.textContent = String(spentCount);
 
-  list.innerHTML = "";
-  rows.slice(0, 8).forEach((item) => {
-    const li = document.createElement("li");
-    const delta = Number(item.pointsDelta || 0);
-    const positive = delta >= 0;
-    li.innerHTML = `
-      <div>
-        <strong>${item.title}</strong>
-        <small>${item.subtitle}</small>
-      </div>
-      <span class="${positive ? "pts-plus" : "pts-minus"}">
-        ${positive ? "+" : ""}${delta.toLocaleString()} pts
-      </span>
-    `;
-    list.appendChild(li);
+  renderFilteredMovements(rows);
+}
+
+function updateCatalogCards(pts) {
+  document.querySelectorAll(".reward-card").forEach((card) => {
+    const cost = parseInt(card.getAttribute("data-cost") || "0", 10);
+    const btn = card.querySelector(".btn-redeem");
+    const note = card.querySelector(".reward-status-note");
+    const canAfford = pts >= cost;
+
+    if (btn) {
+      btn.disabled = !canAfford;
+      btn.textContent = canAfford ? "Canjear" : "Puntos insuficientes";
+    }
+    if (note) {
+      if (canAfford) {
+        note.textContent = "Disponible para canjear ahora";
+        note.classList.add("can-redeem");
+      } else {
+        note.textContent = `Te faltan ${(cost - pts).toLocaleString()} pts`;
+        note.classList.remove("can-redeem");
+      }
+    }
   });
 }
 
@@ -728,8 +871,7 @@ function renderSessionUI() {
   const nextGoal = pts < 4000 ? 4000 : pts < 10000 ? 10000 : 15000;
   const pct = Math.min(100, Math.round((pts / nextGoal) * 100));
 
-  document.getElementById("nav-profile-badge").textContent = PROFILE_LABEL;
-  document.getElementById("dash-profile-tag").textContent = `Perfil: ${PROFILE_LABEL}`;
+  document.getElementById("dash-status-tag").textContent = "Plan Activo • Nutella Contigo";
   document.getElementById("dash-greeting").textContent = `¡Hola, ${firstName}!`;
   document.getElementById("dash-contact-info").textContent = currentUser.whatsapp
     ? `${currentUser.email} • WhatsApp: ${currentUser.whatsapp}`
@@ -740,6 +882,8 @@ function renderSessionUI() {
   document.getElementById("dash-progress-label").textContent =
     `${pts.toLocaleString()} / ${nextGoal.toLocaleString()} pts (${pct}%)`;
   document.getElementById("dash-points-bar").style.width = `${pct}%`;
+
+  updateCatalogCards(pts);
 }
 
 function bindEvents() {
@@ -768,13 +912,18 @@ function bindEvents() {
   document.getElementById("ticket-dropzone").addEventListener("click", () => {
     document.getElementById("ticket-file").click();
   });
-  document.getElementById("ticket-file").addEventListener("change", (e) => {
-    const file = e.target.files?.[0];
-    document.getElementById("ticket-file-label").textContent = file
-      ? `Archivo: ${file.name}`
-      : "Toca aquí para tomar o elegir la foto del ticket";
-  });
+  document.getElementById("ticket-file").addEventListener("change", handleTicketFileChange);
+  document.getElementById("btn-clear-ticket-img").addEventListener("click", clearTicketPhoto);
   document.getElementById("ticket-form").addEventListener("submit", handleTicketSubmit);
+
+  document.querySelectorAll(".filter-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll(".filter-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      movementFilter = pill.getAttribute("data-filter") || "all";
+      renderFilteredMovements(window.__currentUserMovements || []);
+    });
+  });
 
   document.querySelectorAll(".btn-redeem").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -785,9 +934,32 @@ function bindEvents() {
   });
 }
 
-function initApp() {
+async function restoreSessionIfAny() {
+  try {
+    const savedId = localStorage.getItem(SESSION_USER_KEY);
+    if (!savedId) return false;
+    const users = readLocalUsers();
+    let userData = users[savedId];
+    if (!userData && db) {
+      const snap = await getDoc(doc(db, "participants", savedId));
+      if (snap.exists()) userData = snap.data();
+    }
+    if (!userData) return false;
+    await enterSessionWithData(userData, userData);
+    return true;
+  } catch (e) {
+    console.warn("No se pudo restaurar sesión:", e);
+    return false;
+  }
+}
+
+async function initApp() {
   bindEvents();
-  setAuthMode("login");
+  setTicketDateDefault();
+  const restored = await restoreSessionIfAny();
+  if (!restored) {
+    setAuthMode("login");
+  }
 }
 
 if (document.readyState === "loading") {
