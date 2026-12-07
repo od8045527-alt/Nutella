@@ -287,35 +287,36 @@ body {
   max-width: 490px;
 }
 
-/* TARJETA VISUAL NUTELLA + FRASES */
+/* TARJETA VISUAL CON VIDEO SIN MARCA DE TIKTOK + FRASES */
 .nutella-showcase-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 18px;
+  padding: 16px;
   box-shadow: var(--shadow);
   display: grid;
-  grid-template-columns: 150px 1fr;
+  grid-template-columns: 190px 1fr;
   gap: 16px;
   align-items: center;
 }
 
-.nutella-visual-box {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #FDF8F5;
+.nutella-video-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   border-radius: 12px;
-  padding: 8px;
+  overflow: hidden;
+  background: #0D0B0A;
+  border: 1px solid var(--border);
 }
 
-.nutella-svg,
-.nutella-photo {
+.nutella-video {
   width: 100%;
-  max-width: 140px;
-  height: auto;
-  border-radius: 10px;
+  height: 100%;
+  object-fit: cover;
   display: block;
+  transform: scale(1.18);
+  transform-origin: center;
 }
 
 .brand-quote {
@@ -844,8 +845,8 @@ input:focus, select:focus {
     text-align: center;
   }
 
-  .nutella-svg,
-  .nutella-photo {
+  .nutella-video-frame {
+    max-width: 260px;
     margin: 0 auto;
   }
 
