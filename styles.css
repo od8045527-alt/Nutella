@@ -55,8 +55,37 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes confettiFall {
+  0% {
+    transform: translateY(-15vh) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(540deg);
+    opacity: 0;
+  }
+}
+
 .fade-in { animation: fadeIn 0.3s ease forwards; }
 .slide-up { animation: slideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+/* CONFETI */
+.confetti-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 850;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -16px;
+  width: 10px;
+  height: 16px;
+  border-radius: 3px;
+  animation: confettiFall linear forwards;
+}
 
 /* PANTALLA DE CARGA INICIAL */
 .splash-screen {
@@ -817,6 +846,8 @@ input:focus, select:focus {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  position: relative;
+  z-index: 2;
 }
 
 .photo-modal-dialog,
@@ -912,12 +943,18 @@ input:focus, select:focus {
   background: #F0FDF4;
   border: 1px solid #BBF7D0;
   border-radius: 10px;
-  padding: 12px 14px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   font-size: 0.84rem;
   color: #166534;
+}
+
+.congrats-heading {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #14532D;
 }
 
 .ticket-item-card {
