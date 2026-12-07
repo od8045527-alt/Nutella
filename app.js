@@ -28,9 +28,17 @@ const firebaseConfig = {
   measurementId: "G-0L2JYZSTP1"
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+let app = null;
+let auth = null;
+let db = null;
+
+try {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+} catch (err) {
+  console.error("Error inicializando Firebase:", err);
+}
 
 const DEFAULT_PROFILE = "participante";
 const PROFILE_LABEL = "Participante";
@@ -40,41 +48,13 @@ let currentUser = null;
 
 function showToast(msg) {
   const toast = document.getElementById("toast");
+  if (!toast) return;
   toast.textContent = msg;
   toast.classList.remove("hidden");
   clearTimeout(window.__toastTimer);
   window.__toastTimer = setTimeout(() => {
     toast.classList.add("hidden");
   }, 3800);
-}
-
-function runInitialSplash() {
-  const splash = document.getElementById("splash-screen");
-  const fill = document.getElementById("splash-progress-fill");
-  const pctEl = document.getElementById("splash-percent-label");
-  const statusEl = document.getElementById("splash-status-text");
-
-  if (!splash || !fill || !pctEl) return;
-
-  const steps = [
-    { pct: 35, text: "Preparando interfaz..." },
-    { pct: 72, text: "Conectando con plan de lealtad..." },
-    { pct: 100, text: "¡Listo!" }
-  ];
-
-  let idx = 0;
-  const interval = setInterval(() => {
-    const step = steps[idx];
-    if (!step) {
-      clearInterval(interval);
-      setTimeout(() => splash.classList.add("splash-done"), 180);
-      return;
-    }
-    fill.style.width = `${step.pct}%`;
-    pctEl.textContent = `${step.pct}%`;
-    if (statusEl) statusEl.textContent = step.text;
-    idx += 1;
-  }, 220);
 }
 
 function normalizePhone(phone) {
@@ -182,6 +162,11 @@ async function enterSessionWithData(existingData, payload) {
 
 async function handleAuthFormSubmit(e) {
   e.preventDefault();
+  if (!db) {
+    showToast("No se pudo conectar con la base de datos.");
+    return;
+  }
+
   const name = document.getElementById("input-name").value.trim();
   const email = document.getElementById("input-email").value.trim().toLowerCase();
   const password = document.getElementById("input-password").value;
@@ -272,6 +257,8 @@ async function handleAuthFormSubmit(e) {
 
 async function handleRecoverySubmit(e) {
   e.preventDefault();
+  if (!db) return;
+
   const email = document.getElementById("rec-email").value.trim().toLowerCase();
   const whatsapp = document.getElementById("rec-whatsapp").value.trim();
   const newPassword = document.getElementById("rec-new-password").value;
@@ -330,6 +317,11 @@ async function handleRecoverySubmit(e) {
 }
 
 async function handleGoogleAuth() {
+  if (!auth || !db) {
+    showToast("Error de configuración de autenticación.");
+    return;
+  }
+
   const googleBtn = document.getElementById("btn-google-auth");
   googleBtn.disabled = true;
   try {
@@ -383,7 +375,7 @@ function handleLogout() {
 
 async function handleTicketSubmit(e) {
   e.preventDefault();
-  if (!currentUser) return;
+  if (!currentUser || !db) return;
 
   const btn = document.getElementById("btn-save-ticket");
   btn.disabled = true;
@@ -445,7 +437,7 @@ async function handleTicketSubmit(e) {
 }
 
 async function handleRedeem(rewardName, cost) {
-  if (!currentUser) return;
+  if (!currentUser || !db) return;
   const available = currentUser.points || 0;
 
   if (available < cost) {
@@ -493,7 +485,7 @@ async function handleRedeem(rewardName, cost) {
 }
 
 async function loadMovements() {
-  if (!currentUser) return;
+  if (!currentUser || !db) return;
   const list = document.getElementById("history-list");
   list.innerHTML = '<li class="empty-item">Cargando...</li>';
 
@@ -602,8 +594,13 @@ function bindEvents() {
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+function initApp() {
   bindEvents();
   setAuthMode("login");
-  runInitialSplash();
-});
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
+}
