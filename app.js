@@ -56,29 +56,70 @@ function setTopProgress(percent) {
   if (bar) bar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
 }
 
+function normalizePhone(phone) {
+  return (phone || "").replace(/\D/g, "");
+}
+
+function getUserDocId(email) {
+  return email.trim().toLowerCase().replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
 function updateAuthProgress() {
+  const isRecoveryOpen = !document.getElementById("recovery-form").classList.contains("hidden");
   const email = document.getElementById("input-email").value.trim();
   const password = document.getElementById("input-password").value;
+  const name = document.getElementById("input-name").value.trim();
   const whatsapp = document.getElementById("input-whatsapp").value.trim();
 
-  let filled = 0;
-  if (email) filled++;
-  if (password.length >= 6) filled++;
-  if (whatsapp) filled++;
+  let pct = 35;
+  let stepText = "Paso 1 de 2 • Credenciales de acceso";
+  let helperText =
+    authMode === "register"
+      ? "Completa nombre, correo, contraseña y WhatsApp para registrarte."
+      : "Ingresa tu correo y contraseña (no se pide WhatsApp al entrar).";
 
-  const pct = filled === 0 ? 33 : filled === 1 ? 55 : filled === 2 ? 80 : 100;
-  const stepText = filled === 3
-    ? "Paso 1 de 1 • Listo para entrar"
-    : "Paso 1 de 1 • Datos de acceso";
-  const helperText = filled === 3
-    ? "Todo listo. Pulsa el botón para continuar."
-    : "Completa tu correo, contraseña (mín. 6 caracteres) y WhatsApp.";
+  if (isRecoveryOpen) {
+    pct = 50;
+    stepText = "Recuperación • Verificar cuenta";
+    helperText = "Confirma tu correo y el WhatsApp registrado para fijar una nueva contraseña.";
+  } else if (authMode === "register") {
+    if (email && password.length >= 6) pct = 65;
+    if (name && email && password.length >= 6 && whatsapp) {
+      pct = 100;
+      stepText = "Paso 2 de 2 • Listo para registrar";
+      helperText = "Datos completos y WhatsApp listo para guardarse.";
+    }
+  } else if (email && password.length >= 6) {
+    pct = 100;
+    stepText = "Paso 2 de 2 • Listo para entrar";
+    helperText = "Credenciales listas para iniciar sesión.";
+  }
 
   document.getElementById("auth-step-progress").style.width = `${pct}%`;
   document.getElementById("step-percent-text").textContent = `${pct}%`;
   document.getElementById("step-indicator-text").textContent = stepText;
   document.getElementById("step-helper-text").textContent = helperText;
   setTopProgress(currentUser ? 100 : pct);
+}
+
+function toggleRecoveryPanel(showRecovery) {
+  document.getElementById("auth-form").classList.toggle("hidden", showRecovery);
+  document.getElementById("recovery-form").classList.toggle("hidden", !showRecovery);
+  document.getElementById("auth-heading").textContent = showRecovery
+    ? "Recuperar contraseña"
+    : authMode === "register"
+      ? "Registrarse"
+      : "Iniciar Sesión";
+  document.getElementById("auth-subheading").textContent = showRecovery
+    ? "Valida tu correo y tu WhatsApp guardado para restablecer tu contraseña."
+    : authMode === "register"
+      ? "Registra tus datos y guarda tu número de WhatsApp."
+      : "Ingresa tu correo y contraseña o continúa con Google.";
+
+  if (showRecovery) {
+    document.getElementById("rec-email").value = document.getElementById("input-email").value.trim();
+  }
+  updateAuthProgress();
 }
 
 function setAuthMode(mode) {
@@ -90,16 +131,22 @@ function setAuthMode(mode) {
   document.getElementById("tab-login").setAttribute("aria-selected", String(!isRegister));
   document.getElementById("tab-register").setAttribute("aria-selected", String(isRegister));
 
+  document.getElementById("name-group").classList.toggle("hidden", !isRegister);
+  document.getElementById("whatsapp-group").classList.toggle("hidden", !isRegister);
+
   document.getElementById("auth-heading").textContent = isRegister ? "Registrarse" : "Iniciar Sesión";
   document.getElementById("auth-subheading").textContent = isRegister
-    ? "Crea tu cuenta con correo, contraseña y WhatsApp o elige Google."
-    : "Inicia sesión con correo, contraseña y WhatsApp o elige Google.";
-
-  document.getElementById("name-group").classList.toggle("hidden", !isRegister);
+    ? "Registra tus datos y guarda tu número de WhatsApp."
+    : "Ingresa tu correo y contraseña o continúa con Google.";
+  document.getElementById("divider-label").textContent = isRegister
+    ? "o registra con correo y WhatsApp"
+    : "o entra con correo y contraseña";
   document.getElementById("btn-submit-auth").textContent = isRegister ? "Crear Cuenta" : "Iniciar Sesión";
   document.getElementById("google-btn-label").textContent = isRegister ? "Registrar con Google" : "Iniciar con Google";
 
+  toggleRecoveryPanel(false);
   showView("auth");
+  updateAuthProgress();
 }
 
 function setProfile(profileKey) {
@@ -131,39 +178,10 @@ function calculateLevel(points) {
   return "Nivel 1";
 }
 
-async function persistAndEnterUser({ email, password, whatsapp, name, provider }) {
-  const cleanEmail = email.trim().toLowerCase();
-  const cleanWhatsapp = (whatsapp || "").trim();
-  const userId = cleanEmail.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const userRef = doc(db, "participants", userId);
-
-  const snap = await getDoc(userRef);
-  const existingData = snap.exists() ? snap.data() : {};
-  const existingPoints = existingData.points || 0;
-  const resolvedName = name?.trim() || existingData.name || cleanEmail.split("@")[0];
-  const resolvedWhatsapp = cleanWhatsapp || existingData.whatsapp || "";
-
-  const payload = {
-    id: userId,
-    name: resolvedName,
-    email: cleanEmail,
-    whatsapp: resolvedWhatsapp,
-    profile: selectedProfile,
-    provider: provider,
-    points: existingPoints,
-    level: calculateLevel(existingPoints),
-    updatedAt: serverTimestamp(),
-    ...(password ? { passwordLength: password.length } : {}),
-    ...(snap.exists() ? {} : { createdAt: serverTimestamp() })
-  };
-
-  await setDoc(userRef, payload, { merge: true });
+async function enterSessionWithData(existingData, payload) {
   currentUser = { ...existingData, ...payload };
-
   await loadMovements();
   showView("dashboard");
-  const verb = authMode === "register" ? "Cuenta creada" : "Sesión iniciada";
-  showToast(`${verb} como ${PROFILE_LABELS[selectedProfile]} (${cleanEmail}).`);
 }
 
 async function handleAuthFormSubmit(e) {
@@ -181,31 +199,130 @@ async function handleAuthFormSubmit(e) {
     showToast("Ingresa una contraseña de al menos 6 caracteres.");
     return;
   }
-  if (!whatsapp) {
-    showToast("Ingresa tu número de WhatsApp.");
-    return;
-  }
-  if (authMode === "register" && !name) {
-    showToast("Ingresa tu nombre completo para registrarte.");
-    return;
-  }
 
+  const userId = getUserDocId(email);
+  const userRef = doc(db, "participants", userId);
   const submitBtn = document.getElementById("btn-submit-auth");
   submitBtn.disabled = true;
 
   try {
-    await persistAndEnterUser({
+    const snap = await getDoc(userRef);
+    const existingData = snap.exists() ? snap.data() : {};
+
+    if (authMode === "register") {
+      if (!name) {
+        showToast("Ingresa tu nombre completo para registrarte.");
+        return;
+      }
+      if (!whatsapp) {
+        showToast("Ingresa tu número de WhatsApp para registrarte.");
+        return;
+      }
+
+      const existingPoints = existingData.points || 0;
+      const payload = {
+        id: userId,
+        name,
+        email,
+        whatsapp,
+        password,
+        profile: selectedProfile,
+        provider: "email_password",
+        points: existingPoints,
+        level: calculateLevel(existingPoints),
+        updatedAt: serverTimestamp(),
+        ...(snap.exists() ? {} : { createdAt: serverTimestamp() })
+      };
+
+      await setDoc(userRef, payload, { merge: true });
+      await enterSessionWithData(existingData, payload);
+      showToast(`Registro completado. WhatsApp guardado para ${email}.`);
+      return;
+    }
+
+    // MODO INICIAR SESIÓN: no pide WhatsApp ni código
+    if (snap.exists() && existingData.password && existingData.password !== password) {
+      showToast("Contraseña incorrecta. Usa '¿Olvidaste tu contraseña?' si necesitas cambiarla.");
+      return;
+    }
+
+    const existingPoints = existingData.points || 0;
+    const resolvedName = existingData.name || email.split("@")[0];
+    const resolvedWhatsapp = existingData.whatsapp || "";
+
+    const payload = {
+      id: userId,
+      name: resolvedName,
       email,
-      password,
-      whatsapp,
-      name: name || undefined,
-      provider: "email_password"
-    });
+      whatsapp: resolvedWhatsapp,
+      password: existingData.password || password,
+      profile: selectedProfile,
+      provider: existingData.provider || "email_password",
+      points: existingPoints,
+      level: calculateLevel(existingPoints),
+      updatedAt: serverTimestamp(),
+      ...(snap.exists() ? {} : { createdAt: serverTimestamp() })
+    };
+
+    await setDoc(userRef, payload, { merge: true });
+    await enterSessionWithData(existingData, payload);
+    showToast(`Sesión iniciada como ${PROFILE_LABELS[selectedProfile]} (${email}).`);
   } catch (err) {
-    console.error("Error al guardar usuario en Firestore:", err);
-    showToast("Error al guardar en Firestore.");
+    console.error("Error en autenticación:", err);
+    showToast("Error al conectar con Firestore.");
   } finally {
     submitBtn.disabled = false;
+  }
+}
+
+async function handleRecoverySubmit(e) {
+  e.preventDefault();
+  const email = document.getElementById("rec-email").value.trim().toLowerCase();
+  const whatsapp = document.getElementById("rec-whatsapp").value.trim();
+  const newPassword = document.getElementById("rec-new-password").value;
+
+  if (!email || !whatsapp || !newPassword || newPassword.length < 6) {
+    showToast("Completa correo, WhatsApp registrado y una nueva contraseña de al menos 6 caracteres.");
+    return;
+  }
+
+  const userId = getUserDocId(email);
+  const userRef = doc(db, "participants", userId);
+  const btn = document.getElementById("btn-submit-recovery");
+  btn.disabled = true;
+
+  try {
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      showToast("No se encontró una cuenta registrada con ese correo.");
+      return;
+    }
+
+    const existingData = snap.data();
+    if (existingData.whatsapp && normalizePhone(existingData.whatsapp) !== normalizePhone(whatsapp)) {
+      showToast("El número de WhatsApp no coincide con el guardado en esta cuenta.");
+      return;
+    }
+
+    const updatedPayload = {
+      ...existingData,
+      whatsapp: existingData.whatsapp || whatsapp,
+      password: newPassword,
+      profile: selectedProfile,
+      updatedAt: serverTimestamp()
+    };
+
+    await setDoc(userRef, updatedPayload, { merge: true });
+    document.getElementById("input-email").value = email;
+    document.getElementById("input-password").value = newPassword;
+    toggleRecoveryPanel(false);
+    await enterSessionWithData(existingData, updatedPayload);
+    showToast("Contraseña actualizada. Sesión iniciada.");
+  } catch (err) {
+    console.error("Error al recuperar contraseña:", err);
+    showToast("Error al actualizar la contraseña.");
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -217,13 +334,31 @@ async function handleGoogleAuth() {
     provider.setCustomParameters({ prompt: "select_account" });
     const result = await signInWithPopup(auth, provider);
     const fbUser = result.user;
+    const cleanEmail = (fbUser.email || "").toLowerCase();
+    const userId = getUserDocId(cleanEmail);
+    const userRef = doc(db, "participants", userId);
 
-    await persistAndEnterUser({
-      email: fbUser.email,
-      whatsapp: document.getElementById("input-whatsapp").value.trim() || fbUser.phoneNumber || "",
-      name: document.getElementById("input-name").value.trim() || fbUser.displayName || undefined,
-      provider: "google"
-    });
+    const snap = await getDoc(userRef);
+    const existingData = snap.exists() ? snap.data() : {};
+    const existingPoints = existingData.points || 0;
+    const inputWa = document.getElementById("input-whatsapp").value.trim();
+
+    const payload = {
+      id: userId,
+      name: document.getElementById("input-name").value.trim() || existingData.name || fbUser.displayName || cleanEmail.split("@")[0],
+      email: cleanEmail,
+      whatsapp: existingData.whatsapp || inputWa || fbUser.phoneNumber || "",
+      profile: selectedProfile,
+      provider: "google",
+      points: existingPoints,
+      level: calculateLevel(existingPoints),
+      updatedAt: serverTimestamp(),
+      ...(snap.exists() ? {} : { createdAt: serverTimestamp() })
+    };
+
+    await setDoc(userRef, payload, { merge: true });
+    await enterSessionWithData(existingData, payload);
+    showToast(`Sesión iniciada con Google (${cleanEmail}).`);
   } catch (err) {
     console.error("Error con Google:", err);
     if (err?.code === "auth/popup-closed-by-user") {
@@ -267,7 +402,7 @@ async function handleTicketSubmit(e) {
     await addDoc(collection(db, "tickets"), {
       userId: currentUser.id,
       email: currentUser.email,
-      whatsapp: currentUser.whatsapp,
+      whatsapp: currentUser.whatsapp || "",
       profile: currentUser.profile || selectedProfile,
       pdv,
       product: productLabel,
@@ -323,7 +458,7 @@ async function handleRedeem(rewardName, cost) {
     await addDoc(collection(db, "redemptions"), {
       userId: currentUser.id,
       email: currentUser.email,
-      whatsapp: currentUser.whatsapp,
+      whatsapp: currentUser.whatsapp || "",
       rewardName,
       pointsSpent: cost,
       createdAt: serverTimestamp()
@@ -411,8 +546,9 @@ function renderSessionUI() {
   document.getElementById("nav-profile-badge").textContent = profileName;
   document.getElementById("dash-profile-tag").textContent = `Perfil: ${profileName}`;
   document.getElementById("dash-greeting").textContent = `¡Hola, ${firstName}!`;
-  document.getElementById("dash-contact-info").textContent =
-    `${currentUser.email} • WhatsApp: ${currentUser.whatsapp || "No especificado"}`;
+  document.getElementById("dash-contact-info").textContent = currentUser.whatsapp
+    ? `${currentUser.email} • WhatsApp: ${currentUser.whatsapp}`
+    : currentUser.email;
   document.getElementById("dash-points").textContent = pts.toLocaleString();
   document.getElementById("dash-level").textContent = lvl;
   document.getElementById("catalog-points").textContent = `${pts.toLocaleString()} pts`;
@@ -434,9 +570,14 @@ function bindEvents() {
   document.getElementById("btn-profile-operador").addEventListener("click", () => setProfile("operador"));
 
   document.getElementById("btn-google-auth").addEventListener("click", handleGoogleAuth);
-  document.getElementById("auth-form").addEventListener("submit", handleAuthFormSubmit);
 
-  ["input-email", "input-password", "input-whatsapp"].forEach((id) => {
+  document.getElementById("btn-open-recovery").addEventListener("click", () => toggleRecoveryPanel(true));
+  document.getElementById("btn-back-to-login").addEventListener("click", () => toggleRecoveryPanel(false));
+
+  document.getElementById("auth-form").addEventListener("submit", handleAuthFormSubmit);
+  document.getElementById("recovery-form").addEventListener("submit", handleRecoverySubmit);
+
+  ["input-name", "input-email", "input-password", "input-whatsapp"].forEach((id) => {
     document.getElementById(id).addEventListener("input", updateAuthProgress);
   });
 
