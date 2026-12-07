@@ -10,7 +10,7 @@
 </head>
 <body>
 
-  <!-- PANTALLA DE CARGA INICIAL DEL SISTEMA -->
+  <!-- PANTALLA DE CARGA INICIAL INDEPENDIENTE -->
   <div class="splash-screen" id="splash-screen" aria-live="polite">
     <div class="splash-card">
       <div class="splash-logo">
@@ -24,6 +24,40 @@
       <span class="splash-pct" id="splash-percent-label">0%</span>
     </div>
   </div>
+
+  <script>
+    (function () {
+      const splash = document.getElementById("splash-screen");
+      const fill = document.getElementById("splash-progress-fill");
+      const pctEl = document.getElementById("splash-percent-label");
+      const statusEl = document.getElementById("splash-status-text");
+
+      const steps = [
+        { pct: 35, text: "Preparando interfaz..." },
+        { pct: 75, text: "Conectando con plan de lealtad..." },
+        { pct: 100, text: "¡Listo!" }
+      ];
+
+      let idx = 0;
+      const timer = setInterval(() => {
+        const step = steps[idx];
+        if (!step) {
+          clearInterval(timer);
+          setTimeout(() => splash && splash.classList.add("splash-done"), 160);
+          return;
+        }
+        if (fill) fill.style.width = step.pct + "%";
+        if (pctEl) pctEl.textContent = step.pct + "%";
+        if (statusEl) statusEl.textContent = step.text;
+        idx++;
+      }, 200);
+
+      // Respaldo absoluto: nunca se queda bloqueado
+      setTimeout(() => {
+        if (splash) splash.classList.add("splash-done");
+      }, 1500);
+    })();
+  </script>
 
   <header class="navbar">
     <div class="container nav-content">
