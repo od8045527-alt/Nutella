@@ -759,7 +759,9 @@ function openPhotoModal({ title, meta, fileName, photoUrl }) {
   } else {
     imgEl.removeAttribute("src");
     imgEl.classList.add("hidden");
-    nameEl.textContent = `Archivo: ${fileName || "No disponible en este dispositivo"}`;
+    nameEl.textContent = fileName && fileName !== "sin foto"
+      ? `Archivo adjunto: ${fileName} (sin vista previa en este dispositivo)`
+      : "Este ticket no cuenta con imagen adjunta.";
   }
 
   modal.classList.remove("hidden");
@@ -2434,9 +2436,9 @@ function renderAdminTickets(tickets) {
         </div>
       </div>
       <div class="admin-record-actions">
-        ${tk.photoDataUrl ? '<button type="button" class="btn-view-photo js-admin-tk-photo">Ver foto</button>' : ""}
+        <button type="button" class="btn-view-photo js-admin-tk-photo">Ver foto</button>
         <button type="button" class="btn btn-verify btn-sm js-admin-tk-verify" ${isVer ? "disabled" : ""}>
-          ${isVer ? "Autorizado" : "Autorizar y sumar pts"}
+          ${isVer ? "Autorizado" : "Autorizar / Verificar"}
         </button>
         <button type="button" class="btn btn-danger-outline btn-sm js-admin-tk-delete">
           Eliminar
@@ -2451,7 +2453,7 @@ function renderAdminTickets(tickets) {
         title: `${tk.product} (x${tk.quantity})`,
         meta: `${tk.email || tk.userId} • PDV: ${tk.pdv}`,
         fileName: tk.ticketFileName,
-        photoUrl: tk.photoDataUrl
+        photoUrl: tk.photoDataUrl || ""
       });
     });
 
@@ -2682,6 +2684,7 @@ function renderFilteredMovements(rows) {
   list.innerHTML = "";
   filtered.slice(0, 10).forEach((item) => {
     const li = document.createElement("li");
+    li.className = "history-item";
     const delta = Number(item.pointsDelta || 0);
     const isSpent = item.type === "spent" || delta < 0;
     const isCredited = isSpent || item.credited === true;
@@ -2695,9 +2698,10 @@ function renderFilteredMovements(rows) {
         : `+${Math.abs(delta).toLocaleString()} pts (pendiente)`;
 
     li.innerHTML = `
-      <div>
+      <div class="history-main">
         <strong>${item.title}</strong>
         <small>${item.subtitle || ""}</small>
+        ${item.adminComment ? `<div class="history-comment"><strong>Admin:</strong> ${item.adminComment}</div>` : ""}
       </div>
       <div class="history-right">
         <span class="${ptsClass}">
