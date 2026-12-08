@@ -6,7 +6,7 @@
   <title>Nutella Contigo | Acceso y Plan de Lealtad</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
 
@@ -242,7 +242,7 @@
           </div>
           <div class="stat-sep"></div>
           <div class="stat">
-            <span>Puntos</span>
+            <span>Puntos Autorizados</span>
             <strong id="dash-points" class="text-red">0</strong>
           </div>
         </div>
@@ -276,7 +276,7 @@
         <div class="card">
           <h3>Compra y Registra tus Tickets</h3>
           <p class="card-desc">
-            Antes de iniciar, asegúrate de tener: foto del ticket (debe ser muy clara o no será válida), fecha de compra, productos comprados, precio y cantidad.
+            Antes de iniciar, asegúrate de tener: foto del ticket (debe ser muy clara o no será válida), fecha de compra, productos comprados, precio y cantidad. Los puntos se sumarán a tu saldo una vez que el administrador autorice el ticket.
           </p>
 
           <form id="ticket-form" novalidate>
@@ -342,12 +342,12 @@
               <div class="auto-total-bar">
                 <span>Importe total calculado automáticamente:</span>
                 <strong id="ticket-auto-total">$0.00 MXN</strong>
-                <span class="pts-preview" id="ticket-auto-points">+900 pts</span>
+                <span class="pts-preview" id="ticket-auto-points">+900 pts al autorizar</span>
               </div>
             </div>
 
             <button type="submit" class="btn btn-primary btn-block" id="btn-save-ticket">
-              Guardar Ticket y Sumar Puntos
+              Enviar Ticket a Autorización
             </button>
           </form>
         </div>
@@ -379,11 +379,11 @@
         <div>
           <span class="banner-tag">Menú &bull; Mis Puntos</span>
           <h2>Mis Puntos y Tickets Cargados</h2>
-          <p>Consulta tu total acumulado, historial de tickets, puntos por compra o elimina un ticket registrado.</p>
+          <p>Consulta tu saldo autorizado, el estatus de autorización de cada ticket, comentarios del administrador o elimina un ticket.</p>
         </div>
         <div class="stats-box">
           <div class="stat">
-            <span>Total Acumulado</span>
+            <span>Saldo Autorizado</span>
             <strong id="points-view-total" class="text-red">0 pts</strong>
           </div>
           <div class="stat-sep"></div>
@@ -397,7 +397,7 @@
       <div class="card level-progress-card">
         <div class="level-progress-top">
           <strong>Puntos necesarios para tu siguiente regalo</strong>
-          <span id="points-view-goal-label">Te faltan 2,500 pts para Kit Desayuno Nutella</span>
+          <span id="points-view-goal-label">Calculando meta de regalo...</span>
         </div>
         <div class="progress-track">
           <div class="progress-fill" id="points-view-bar" style="width: 0%;"></div>
@@ -408,7 +408,7 @@
         <div class="card-header-flex">
           <div>
             <h3>Historial de Tickets Cargados</h3>
-            <p class="card-desc">Filtra por fechas para encontrar tickets anteriores, ver puntos o eliminar un ticket.</p>
+            <p class="card-desc">Filtra por fechas para revisar si ya fue autorizado tu ticket y ver comentarios del administrador.</p>
           </div>
           <button type="button" class="btn btn-primary btn-sm" id="btn-points-go-catalog">
             Ir al Catálogo de Premios
@@ -450,57 +450,8 @@
         </div>
       </div>
 
-      <div class="catalog-grid">
-        <article class="reward-card" data-cost="2500">
-          <div>
-            <span class="tier-tag tier-1">1 a 3 Meses • Promocionales</span>
-            <h3>Kit Desayuno Nutella</h3>
-            <p>Espátula oficial y taza de edición especial Nutella Contigo.</p>
-          </div>
-          <div>
-            <p class="reward-status-note" id="note-2500"></p>
-            <div class="reward-footer">
-              <span class="cost">2,500 pts</span>
-              <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Kit Desayuno Nutella" data-cost="2500">
-                Continuar
-              </button>
-            </div>
-          </div>
-        </article>
-
-        <article class="reward-card" data-cost="5500">
-          <div>
-            <span class="tier-tag tier-2">4 a 9 Meses • Producto / Incentivos</span>
-            <h3>Tarjeta de Regalo $500 MXN</h3>
-            <p>Tarjeta de incentivo o monedero electrónico en tiendas participantes.</p>
-          </div>
-          <div>
-            <p class="reward-status-note" id="note-5500"></p>
-            <div class="reward-footer">
-              <span class="cost">5,500 pts</span>
-              <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Tarjeta de Regalo $500 MXN" data-cost="5500">
-                Continuar
-              </button>
-            </div>
-          </div>
-        </article>
-
-        <article class="reward-card" data-cost="15000">
-          <div>
-            <span class="tier-tag tier-3">10 a 12 Meses • Premios Top</span>
-            <h3>Escapada Familiar 4D / 3N</h3>
-            <p>Paquete de viaje 4 días y 3 noches o experiencia familiar.</p>
-          </div>
-          <div>
-            <p class="reward-status-note" id="note-15000"></p>
-            <div class="reward-footer">
-              <span class="cost">15,000 pts</span>
-              <button type="button" class="btn btn-primary btn-sm btn-redeem" data-reward="Escapada Familiar 4D / 3N" data-cost="15000">
-                Continuar
-              </button>
-            </div>
-          </div>
-        </article>
+      <div class="catalog-grid" id="catalog-grid">
+        <!-- Renderizado dinámicamente desde rewards -->
       </div>
     </div>
   </section>
@@ -537,11 +488,11 @@
         <div>
           <span class="banner-tag">Perfil Admin • Vigilancia Global</span>
           <h2 id="admin-greeting">Centro de Vigilancia</h2>
-          <p id="admin-subinfo">Supervisión completa de tickets, premios/canjes y participantes.</p>
+          <p id="admin-subinfo">Autorización de tickets, catálogo de regalos, canjes y control de usuarios.</p>
         </div>
         <div class="stats-box admin-kpis">
           <div class="stat">
-            <span>Participantes</span>
+            <span>Usuarios</span>
             <strong id="admin-kpi-users">0</strong>
           </div>
           <div class="stat-sep"></div>
@@ -560,8 +511,9 @@
       <div class="admin-toolbar">
         <div class="filter-pills" role="group" aria-label="Vigilancia por módulo">
           <button type="button" class="filter-pill admin-tab-btn active" data-admin-tab="tickets">Tickets</button>
+          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="rewards">Catálogo / Regalos</button>
           <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="redeems">Premios / Canjes</button>
-          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="users">Participantes</button>
+          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="users">Usuarios y Roles</button>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-admin-refresh">
           Actualizar vigilancia
@@ -569,10 +521,58 @@
       </div>
 
       <div class="card" id="admin-tickets-panel">
-        <h3>Vigilancia y Control de Tickets</h3>
-        <p class="card-desc">Revisa los tickets de todos los usuarios, verifica su validez o elimínalos.</p>
+        <h3>Autorización y Control de Tickets</h3>
+        <p class="card-desc">Revisa los tickets de los participantes, agrega comentarios y autorízalos para acreditar los puntos.</p>
         <div id="admin-tickets-list" class="admin-items-stack">
           <p class="empty-modal-msg">Cargando tickets...</p>
+        </div>
+      </div>
+
+      <div class="card hidden" id="admin-rewards-panel">
+        <h3>Añadir y Gestionar Regalos del Catálogo</h3>
+        <p class="card-desc">Crea nuevos premios con imagen y valor en puntos, o elimina regalos existentes.</p>
+
+        <form id="admin-add-reward-form" class="line-items-box" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reward-title-input">Nombre del regalo</label>
+              <input type="text" id="reward-title-input" placeholder="Ej. Cafetera Nutella Edición Especial" required />
+            </div>
+            <div class="form-group">
+              <label for="reward-points-input">Valor en puntos</label>
+              <input type="number" id="reward-points-input" min="1" step="1" placeholder="Ej. 3500" required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reward-tier-input">Categoría / Nivel</label>
+              <input type="text" id="reward-tier-input" placeholder="Ej. Promocionales • Edición Limitada" />
+            </div>
+            <div class="form-group">
+              <label for="reward-image-file">Imagen del regalo (archivo o URL)</label>
+              <input type="file" id="reward-image-file" accept="image/*" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reward-desc-input">Descripción del regalo</label>
+              <input type="text" id="reward-desc-input" placeholder="Describe qué incluye el premio" required />
+            </div>
+            <div class="form-group">
+              <label for="reward-image-url">URL de imagen (opcional si subes archivo)</label>
+              <input type="url" id="reward-image-url" placeholder="https://ejemplo.com/regalo.jpg" />
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-sm" id="btn-save-new-reward">
+            + Añadir Regalo al Catálogo
+          </button>
+        </form>
+
+        <div id="admin-rewards-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Cargando regalos...</p>
         </div>
       </div>
 
@@ -585,10 +585,10 @@
       </div>
 
       <div class="card hidden" id="admin-users-panel">
-        <h3>Vigilancia de Participantes</h3>
-        <p class="card-desc">Consulta puntos, niveles, contactos, dirección principal y perfil de cada cuenta.</p>
+        <h3>Gestión de Usuarios y Roles</h3>
+        <p class="card-desc">Consulta todos los usuarios registrados, cambia su rol (Participante / Admin) o elimina cuentas.</p>
         <div id="admin-users-list" class="admin-items-stack">
-          <p class="empty-modal-msg">Cargando participantes...</p>
+          <p class="empty-modal-msg">Cargando usuarios...</p>
         </div>
       </div>
     </div>
@@ -600,7 +600,7 @@
       <div class="modal-header">
         <div>
           <h3 id="tickets-modal-title">Mis Tickets Registrados</h3>
-          <p class="modal-subtitle">Detalle de productos, notas, importes y puntos sumados.</p>
+          <p class="modal-subtitle">Estatus de autorización, comentarios del administrador y puntos.</p>
         </div>
         <button type="button" class="modal-close-btn" id="btn-close-tickets-modal" aria-label="Cerrar ventana">
           &times;
@@ -723,6 +723,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=6"></script>
+  <script type="module" src="./app.js?v=7"></script>
 </body>
 </html>
