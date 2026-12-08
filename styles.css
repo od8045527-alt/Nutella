@@ -769,6 +769,105 @@ input:focus, select:focus {
   color: var(--text-main);
 }
 
+.summary-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.line-items-box {
+  border: 1px solid var(--border);
+  background: #FAF8F5;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.line-items-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.ticket-items-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ticket-line-row {
+  display: grid;
+  grid-template-columns: 1.5fr 0.7fr 0.9fr auto;
+  gap: 8px;
+  align-items: end;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.ticket-line-row .form-group {
+  margin-bottom: 0;
+}
+
+.btn-remove-row {
+  background: #FEF2F2;
+  color: var(--nutella-red);
+  border: 1px solid rgba(227, 6, 19, 0.25);
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.auto-total-bar {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+}
+
+.auto-total-bar strong {
+  font-size: 1rem;
+  color: var(--nutella-black);
+}
+
+.pts-preview {
+  font-weight: 800;
+  color: #15803D;
+}
+
+.date-filter-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+  background: #FAF8F5;
+  border: 1px solid var(--border);
+  padding: 12px;
+  border-radius: 12px;
+}
+
+.date-filter-bar .form-group {
+  margin-bottom: 0;
+}
+
+.date-filter-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 .dashboard-grid {
   display: grid;
   grid-template-columns: 1.1fr 0.9fr;
@@ -1077,7 +1176,7 @@ input:focus, select:focus {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -1086,6 +1185,13 @@ input:focus, select:focus {
   font-weight: 800;
   color: #15803D;
   font-size: 0.92rem;
+}
+
+.ticket-item-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .empty-modal-msg {
@@ -1239,6 +1345,16 @@ input:focus, select:focus {
   .stats-box {
     width: 100%;
     justify-content: space-around;
+  }
+}
+
+@media (max-width: 720px) {
+  .ticket-line-row {
+    grid-template-columns: 1fr;
+  }
+
+  .date-filter-bar {
+    grid-template-columns: 1fr;
   }
 }
 
