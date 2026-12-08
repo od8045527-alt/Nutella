@@ -65,23 +65,30 @@
         <span class="logo-sub">Contigo</span>
       </button>
 
+      <!-- NAV CUANDO NO HAY SESIÓN -->
       <nav class="nav-actions" id="nav-auth" aria-label="Acciones de cuenta">
         <button type="button" class="btn btn-outline btn-sm" id="nav-btn-login">Iniciar Sesión</button>
         <button type="button" class="btn btn-primary btn-sm" id="nav-btn-register">Registrarse</button>
       </nav>
 
-      <nav class="nav-actions hidden" id="nav-session" aria-label="Navegación principal">
+      <!-- NAV EXCLUSIVO PERFIL NORMAL (PARTICIPANTE) -->
+      <nav class="nav-actions hidden" id="nav-user" aria-label="Navegación participante">
         <button type="button" class="btn-link" id="nav-btn-dashboard">Panel</button>
         <button type="button" class="btn-link" id="nav-btn-catalog">Catálogo</button>
-        <button type="button" class="btn-link hidden" id="nav-btn-admin">Admin</button>
-        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout">Salir</button>
+        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout-user">Salir</button>
+      </nav>
+
+      <!-- NAV EXCLUSIVO PERFIL ADMIN -->
+      <nav class="nav-actions hidden" id="nav-admin" aria-label="Navegación administrador">
+        <button type="button" class="btn-link" id="nav-btn-admin-home">Vigilancia</button>
+        <button type="button" class="btn-link" id="nav-btn-admin-preview-user">Vista Participante</button>
+        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout-admin">Salir</button>
       </nav>
     </div>
   </header>
 
   <main id="view-auth" class="auth-main fade-in">
     <div class="container auth-layout">
-      <!-- PORTADA: PRIMERO EN MÓVIL Y A LA IZQUIERDA EN PC -->
       <section class="auth-brand-panel" id="brand-hero-panel">
         <span class="badge">Nutella Contigo • Plan de Lealtad</span>
         <h1>Tu lealtad tiene <span>grandes recompensas</span></h1>
@@ -115,7 +122,6 @@
         </div>
       </section>
 
-      <!-- TARJETA DE ACCESO (INICIAR SESIÓN / REGISTRARSE) -->
       <section class="auth-card slide-up" id="auth-card">
         <div class="auth-tabs" role="tablist">
           <button type="button" class="auth-tab active" id="tab-login" role="tab" aria-selected="true">
@@ -210,12 +216,12 @@
     </div>
   </main>
 
-  <!-- PANTALLA PRINCIPAL DEL PANEL -->
+  <!-- PERFIL NORMAL: PANEL DEL PARTICIPANTE -->
   <section id="view-dashboard" class="hidden section-pad fade-in">
     <div class="container">
       <div class="welcome-banner">
         <div>
-          <span class="banner-tag" id="dash-status-tag">Plan Activo • Nutella Contigo</span>
+          <span class="banner-tag" id="dash-status-tag">Perfil Participante • Nutella Contigo</span>
           <h2 id="dash-greeting">¡Hola!</h2>
           <p id="dash-contact-info">Sesión activa</p>
         </div>
@@ -327,51 +333,65 @@
     </div>
   </section>
 
-  <!-- PANEL DE ADMINISTRADOR -->
+  <!-- PERFIL ADMIN: CENTRO DE VIGILANCIA SEPARADO -->
   <section id="view-admin" class="hidden section-pad fade-in">
     <div class="container">
       <div class="welcome-banner admin-banner">
         <div>
-          <span class="banner-tag">Control Total • Perfil Admin</span>
-          <h2>Panel de Administración</h2>
-          <p>Verifica o elimina tickets y canjes/premios registrados en el sistema.</p>
+          <span class="banner-tag">Perfil Admin • Vigilancia Global</span>
+          <h2 id="admin-greeting">Centro de Vigilancia</h2>
+          <p id="admin-subinfo">Supervisión completa de tickets, premios/canjes y participantes.</p>
         </div>
-        <div class="stats-box">
+        <div class="stats-box admin-kpis">
+          <div class="stat">
+            <span>Participantes</span>
+            <strong id="admin-kpi-users">0</strong>
+          </div>
+          <div class="stat-sep"></div>
           <div class="stat">
             <span>Tickets</span>
-            <strong id="admin-tickets-total">0</strong>
+            <strong id="admin-kpi-tickets">0</strong>
           </div>
           <div class="stat-sep"></div>
           <div class="stat">
             <span>Canjes</span>
-            <strong id="admin-redeems-total" class="text-red">0</strong>
+            <strong id="admin-kpi-redeems" class="text-red">0</strong>
           </div>
         </div>
       </div>
 
       <div class="admin-toolbar">
-        <div class="filter-pills" role="group" aria-label="Secciones de administración">
+        <div class="filter-pills" role="group" aria-label="Vigilancia por módulo">
           <button type="button" class="filter-pill admin-tab-btn active" data-admin-tab="tickets">Tickets</button>
           <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="redeems">Premios / Canjes</button>
+          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="users">Participantes</button>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-admin-refresh">
-          Actualizar datos
+          Actualizar vigilancia
         </button>
       </div>
 
       <div class="card" id="admin-tickets-panel">
-        <h3>Gestión de Tickets</h3>
-        <p class="card-desc">Revisa los tickets, verifica su validez o elimínalos si es necesario.</p>
+        <h3>Vigilancia y Control de Tickets</h3>
+        <p class="card-desc">Revisa los tickets de todos los usuarios, verifica su validez o elimínalos.</p>
         <div id="admin-tickets-list" class="admin-items-stack">
           <p class="empty-modal-msg">Cargando tickets...</p>
         </div>
       </div>
 
       <div class="card hidden" id="admin-redeems-panel">
-        <h3>Gestión de Premios y Canjes</h3>
-        <p class="card-desc">Verifica envíos de premios o elimina canjes registrados.</p>
+        <h3>Vigilancia y Control de Premios / Canjes</h3>
+        <p class="card-desc">Revisa direcciones de envío, verifica entregas o elimina canjes.</p>
         <div id="admin-redeems-list" class="admin-items-stack">
           <p class="empty-modal-msg">Cargando canjes...</p>
+        </div>
+      </div>
+
+      <div class="card hidden" id="admin-users-panel">
+        <h3>Vigilancia de Participantes</h3>
+        <p class="card-desc">Consulta puntos, niveles, contactos y perfil de cada cuenta registrada.</p>
+        <div id="admin-users-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Cargando participantes...</p>
         </div>
       </div>
     </div>
