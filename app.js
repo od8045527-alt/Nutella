@@ -12,7 +12,6 @@ import {
   updateDoc,
   deleteDoc,
   collection,
-  addDoc,
   query,
   where,
   getDocs,
@@ -411,8 +410,8 @@ function setAuthMode(mode) {
 }
 
 function showView(viewName) {
-  if (viewName === "admin" && (!currentUser || !isAdminUser(currentUser))) {
-    showToast("Acceso restringido: requiere perfil admin asignado en consola.");
+  if ((viewName === "admin") && (!currentUser || !isAdminUser(currentUser))) {
+    showToast("Acceso restringido al perfil admin.");
     viewName = currentUser ? "dashboard" : "auth";
   }
 
@@ -669,8 +668,14 @@ async function enterSessionWithData(existingData, payload) {
   saveLocalUser(currentUser);
   persistActiveSession(currentUser);
   setTicketDateDefault();
-  showView("dashboard");
-  await Promise.all([loadMovements(), loadTickets()]);
+
+  if (isAdminUser(currentUser)) {
+    showView("admin");
+    await loadAdminData();
+  } else {
+    showView("dashboard");
+    await Promise.all([loadMovements(), loadTickets()]);
+  }
 }
 
 async function handleAuthFormSubmit(e) {
@@ -1105,9 +1110,6 @@ async function handleTicketSubmit(e) {
 
     renderSessionUI();
     await Promise.all([loadMovements(), loadTickets()]);
-    if (isAdminUser(currentUser)) {
-      await loadAdminData();
-    }
     showToast(`Ticket guardado: +${earned.toLocaleString()} pts.`);
   } catch (err) {
     console.error(err);
@@ -1217,9 +1219,6 @@ async function handleRedeemSubmit(e) {
 
     renderSessionUI();
     await loadMovements();
-    if (isAdminUser(currentUser)) {
-      await loadAdminData();
-    }
 
     const firstName = (currentUser.name || currentUser.email || "Usuario").split(" ")[0];
     const alertBox = document.getElementById("redeem-alert-box");
@@ -1294,7 +1293,7 @@ async function verifyTicketAdmin(ticket) {
   }
 
   showToast(`Ticket "${ticket.product}" verificado.`);
-  await Promise.all([loadAdminData(), loadTickets()]);
+  await loadAdminData();
 }
 
 async function deleteTicketAdmin(ticket) {
@@ -1341,7 +1340,7 @@ async function deleteTicketAdmin(ticket) {
   }
 
   showToast(`Ticket "${ticket.product}" eliminado.`);
-  await Promise.all([loadAdminData(), loadTickets(), loadMovements()]);
+  await loadAdminData();
 }
 
 async function verifyRedeemAdmin(redeem) {
@@ -1415,7 +1414,7 @@ async function deleteRedeemAdmin(redeem) {
   }
 
   showToast(`Canje "${redeem.rewardName}" eliminado.`);
-  await Promise.all([loadAdminData(), loadMovements()]);
+  await loadAdminData();
 }
 
 function renderAdminTickets(tickets) {
@@ -1511,11 +1510,41 @@ function renderAdminRedeems(redeems) {
   });
 }
 
+function renderAdminUsers(usersList) {
+  const container = document.getElementById("admin-users-list");
+  if (!container) return;
+
+  if (!usersList.length) {
+    container.innerHTML = '<p class="empty-modal-msg">No hay participantes registrados.</p>';
+    return;
+  }
+
+  container.innerHTML = "";
+  usersList.forEach((u) => {
+    const card = document.createElement("div");
+    card.className = "admin-record-card";
+    const profileLabel = String(u.profile || DEFAULT_PROFILE).toLowerCase() === "admin" ? "ADMIN" : "PARTICIPANTE";
+
+    card.innerHTML = `
+      <div class="admin-record-main">
+        <strong>${u.name || u.email || u.id} &bull; ${Number(u.points || 0).toLocaleString()} pts (${u.level || calculateLevel(Number(u.points || 0))})</strong>
+        <div class="admin-record-meta">Correo: ${u.email || "N/A"} &bull; WhatsApp: ${u.whatsapp || "N/A"}</div>
+        <span class="status-badge ${profileLabel === "ADMIN" ? "status-verified" : "status-pending"}">
+          Perfil: ${profileLabel}
+        </span>
+      </div>
+    `;
+
+    container.appendChild(card);
+  });
+}
+
 async function loadAdminData() {
   if (!currentUser || !isAdminUser(currentUser)) return;
 
   let tickets = readAllLocalTickets();
   let redeems = readAllLocalRedeems();
+  let users = Object.values(readLocalUsers());
 
   if (db) {
     try {
@@ -1554,16 +1583,26 @@ async function loadAdminData() {
     } catch (e) {
       console.warn("Error cargando canjes admin:", e?.code || e);
     }
+
+    try {
+      const usSnap = await getDocs(collection(db, "participants"));
+      const cloudUs = usSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (cloudUs.length) users = cloudUs;
+    } catch (e) {
+      console.warn("Error cargando participantes admin:", e?.code || e);
+    }
   }
 
   tickets.sort((a, b) => (b.ts || 0) - (a.ts || 0));
   redeems.sort((a, b) => (b.ts || 0) - (a.ts || 0));
 
-  document.getElementById("admin-tickets-total").textContent = String(tickets.length);
-  document.getElementById("admin-redeems-total").textContent = String(redeems.length);
+  document.getElementById("admin-kpi-users").textContent = String(users.length);
+  document.getElementById("admin-kpi-tickets").textContent = String(tickets.length);
+  document.getElementById("admin-kpi-redeems").textContent = String(redeems.length);
 
   renderAdminTickets(tickets);
   renderAdminRedeems(redeems);
+  renderAdminUsers(users);
 }
 
 function renderFilteredMovements(rows) {
@@ -1739,8 +1778,8 @@ function renderSessionUI() {
   const admin = logged && isAdminUser(currentUser);
 
   document.getElementById("nav-auth").classList.toggle("hidden", logged);
-  document.getElementById("nav-session").classList.toggle("hidden", !logged);
-  document.getElementById("nav-btn-admin").classList.toggle("hidden", !admin);
+  document.getElementById("nav-user").classList.toggle("hidden", !logged || admin);
+  document.getElementById("nav-admin").classList.toggle("hidden", !logged || !admin);
 
   if (!logged) return;
 
@@ -1750,9 +1789,10 @@ function renderSessionUI() {
   const nextGoal = pts < 4000 ? 4000 : pts < 10000 ? 10000 : 15000;
   const pct = Math.min(100, Math.round((pts / nextGoal) * 100));
 
-  document.getElementById("dash-status-tag").textContent = admin
-    ? "Administrador • Nutella Contigo"
-    : "Plan Activo • Nutella Contigo";
+  document.getElementById("admin-greeting").textContent = `Centro de Vigilancia • ${firstName}`;
+  document.getElementById("admin-subinfo").textContent = `${currentUser.email} • Perfil Admin activo`;
+
+  document.getElementById("dash-status-tag").textContent = "Perfil Participante • Nutella Contigo";
   document.getElementById("dash-greeting").textContent = `¡Hola, ${firstName}!`;
   document.getElementById("dash-contact-info").textContent = currentUser.whatsapp
     ? `${currentUser.email} • WhatsApp: ${currentUser.whatsapp}`
@@ -1769,7 +1809,13 @@ function renderSessionUI() {
 
 function bindEvents() {
   document.getElementById("btn-brand-home").addEventListener("click", () => {
-    showView(currentUser ? "dashboard" : "auth");
+    if (!currentUser) {
+      showView("auth");
+    } else if (isAdminUser(currentUser)) {
+      showView("admin");
+    } else {
+      showView("dashboard");
+    }
   });
 
   document.getElementById("nav-btn-login").addEventListener("click", () => jumpToAuthCard("login"));
@@ -1787,9 +1833,16 @@ function bindEvents() {
 
   document.getElementById("nav-btn-dashboard").addEventListener("click", () => showView("dashboard"));
   document.getElementById("nav-btn-catalog").addEventListener("click", () => showView("catalog"));
-  document.getElementById("nav-btn-admin").addEventListener("click", () => showView("admin"));
+  document.getElementById("nav-btn-logout-user").addEventListener("click", handleLogout);
+
+  document.getElementById("nav-btn-admin-home").addEventListener("click", () => showView("admin"));
+  document.getElementById("nav-btn-admin-preview-user").addEventListener("click", async () => {
+    showView("dashboard");
+    await Promise.all([loadMovements(), loadTickets()]);
+  });
+  document.getElementById("nav-btn-logout-admin").addEventListener("click", handleLogout);
+
   document.getElementById("btn-go-catalog").addEventListener("click", () => showView("catalog"));
-  document.getElementById("nav-btn-logout").addEventListener("click", handleLogout);
 
   document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1798,6 +1851,7 @@ function bindEvents() {
       const tab = btn.getAttribute("data-admin-tab");
       document.getElementById("admin-tickets-panel").classList.toggle("hidden", tab !== "tickets");
       document.getElementById("admin-redeems-panel").classList.toggle("hidden", tab !== "redeems");
+      document.getElementById("admin-users-panel").classList.toggle("hidden", tab !== "users");
     });
   });
   document.getElementById("btn-admin-refresh").addEventListener("click", loadAdminData);
