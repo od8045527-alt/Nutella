@@ -46,7 +46,38 @@ const LOCAL_USERS_KEY = "nutella_contigo_users_v1";
 const LOCAL_MOVES_KEY = "nutella_contigo_moves_v1";
 const LOCAL_TICKETS_KEY = "nutella_contigo_tickets_v1";
 const LOCAL_REDEEMS_KEY = "nutella_contigo_redeems_v1";
+const LOCAL_REWARDS_KEY = "nutella_contigo_rewards_v1";
 const SESSION_USER_KEY = "nutella_contigo_active_user_v1";
+
+const DEFAULT_REWARDS = [
+  {
+    id: "default_rw_1",
+    title: "Kit Desayuno Nutella",
+    tier: "1 a 3 Meses • Promocionales",
+    description: "Espátula oficial y taza de edición especial Nutella Contigo.",
+    cost: 2500,
+    imageUrl: "",
+    ts: 1000
+  },
+  {
+    id: "default_rw_2",
+    title: "Tarjeta de Regalo $500 MXN",
+    tier: "4 a 9 Meses • Producto / Incentivos",
+    description: "Tarjeta de incentivo o monedero electrónico en tiendas participantes.",
+    cost: 5500,
+    imageUrl: "",
+    ts: 2000
+  },
+  {
+    id: "default_rw_3",
+    title: "Escapada Familiar 4D / 3N",
+    tier: "10 a 12 Meses • Premios Top",
+    description: "Paquete de viaje 4 días y 3 noches o experiencia familiar.",
+    cost: 15000,
+    imageUrl: "",
+    ts: 3000
+  }
+];
 
 let authMode = "login";
 let movementFilter = "all";
@@ -162,6 +193,28 @@ function saveLocalUser(userObj) {
   }
 }
 
+function removeLocalUserRecord(targetUserId) {
+  try {
+    const users = readLocalUsers();
+    delete users[targetUserId];
+    localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
+
+    const tks = JSON.parse(localStorage.getItem(LOCAL_TICKETS_KEY) || "{}");
+    delete tks[targetUserId];
+    localStorage.setItem(LOCAL_TICKETS_KEY, JSON.stringify(tks));
+
+    const mvs = JSON.parse(localStorage.getItem(LOCAL_MOVES_KEY) || "{}");
+    delete mvs[targetUserId];
+    localStorage.setItem(LOCAL_MOVES_KEY, JSON.stringify(mvs));
+
+    const rds = JSON.parse(localStorage.getItem(LOCAL_REDEEMS_KEY) || "{}");
+    delete rds[targetUserId];
+    localStorage.setItem(LOCAL_REDEEMS_KEY, JSON.stringify(rds));
+  } catch (e) {
+    console.warn("No se pudo limpiar usuario local:", e);
+  }
+}
+
 function persistActiveSession(userObj) {
   try {
     if (userObj) {
@@ -172,6 +225,35 @@ function persistActiveSession(userObj) {
   } catch (e) {
     console.warn("No se pudo actualizar sesión activa:", e);
   }
+}
+
+function readLocalRewards() {
+  try {
+    const raw = localStorage.getItem(LOCAL_REWARDS_KEY);
+    if (!raw) {
+      localStorage.setItem(LOCAL_REWARDS_KEY, JSON.stringify(DEFAULT_REWARDS));
+      return [...DEFAULT_REWARDS];
+    }
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length ? parsed : [...DEFAULT_REWARDS];
+  } catch {
+    return [...DEFAULT_REWARDS];
+  }
+}
+
+function writeLocalRewards(list) {
+  try {
+    localStorage.setItem(LOCAL_REWARDS_KEY, JSON.stringify(list));
+  } catch (e) {
+    console.warn("No se pudo guardar regalos locales:", e);
+  }
+}
+
+function getActiveRewards() {
+  const list = window.__catalogRewards && window.__catalogRewards.length
+    ? window.__catalogRewards
+    : readLocalRewards();
+  return [...list].sort((a, b) => Number(a.cost || 0) - Number(b.cost || 0));
 }
 
 function readLocalMovements(userId) {
@@ -335,7 +417,7 @@ async function adjustUserPoints(targetUserId, deltaPoints) {
   }
 }
 
-function compressImageFile(file, maxWidth = 1080, quality = 0.82) {
+function compressImageFile(file, maxWidth = 960, quality = 0.8) {
   return new Promise((resolve) => {
     if (!file || !file.type.startsWith("image/")) {
       resolve("");
@@ -413,7 +495,7 @@ function updateTicketAutoTotals() {
   const totalEl = document.getElementById("ticket-auto-total");
   const ptsEl = document.getElementById("ticket-auto-points");
   if (totalEl) totalEl.textContent = formatMoneyMXN(totalAmount);
-  if (ptsEl) ptsEl.textContent = `+${totalPoints.toLocaleString()} pts`;
+  if (ptsEl) ptsEl.textContent = `+${totalPoints.toLocaleString()} pts al autorizar`;
 }
 
 function addProductLineRow() {
@@ -586,6 +668,8 @@ function showView(viewName) {
     renderPointsViewTickets();
   } else if (viewName === "orders") {
     renderOrdersView();
+  } else if (viewName === "catalog") {
+    renderCatalogGrid();
   }
 
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -753,6 +837,28 @@ function closeRedeemModal() {
   syncBodyScrollLock();
 }
 
+function getTicketStatusInfo(tk) {
+  if (tk.verified) {
+    return {
+      label: "Autorizado (puntos sumados)",
+      badgeClass: "status-verified",
+      ptsText: `+${Number(tk.pointsEarned || 0).toLocaleString()} pts`
+    };
+  }
+  if (tk.status === "rejected") {
+    return {
+      label: "No autorizado / Revisar comentario",
+      badgeClass: "status-rejected",
+      ptsText: "0 pts"
+    };
+  }
+  return {
+    label: "Pendiente de autorización",
+    badgeClass: "status-pending",
+    ptsText: `+${Number(tk.pointsEarned || 0).toLocaleString()} pts pendientes`
+  };
+}
+
 function applyTicketsSnapshot(rows) {
   if (!currentUser) return;
   rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
@@ -774,8 +880,8 @@ function applyMovementsSnapshot(rows) {
   window.__currentUserMovements = rows;
   writeLocalMovements(currentUser.id, rows);
 
-  const earnedCount = rows.filter((r) => Number(r.pointsDelta || 0) >= 0).length;
-  const spentCount = rows.filter((r) => Number(r.pointsDelta || 0) < 0).length;
+  const earnedCount = rows.filter((r) => r.type === "earned" || Number(r.pointsDelta || 0) >= 0).length;
+  const spentCount = rows.filter((r) => r.type === "spent" || Number(r.pointsDelta || 0) < 0).length;
   const ticketsEl = document.getElementById("dash-tickets-count");
   const redeemsEl = document.getElementById("dash-redeems-count");
   if (ticketsEl && (!window.__currentUserTickets || !window.__currentUserTickets.length)) {
@@ -791,7 +897,7 @@ async function deleteParticipantTicket(ticket) {
 
   const targetUserId = ticket.userId || currentUser.id;
   const pts = Number(ticket.pointsEarned || 0);
-  const shouldRevertPts = ticket.pointsCredited !== false && pts > 0;
+  const shouldRevertPts = Boolean(ticket.verified && ticket.pointsCredited && pts > 0);
 
   if (targetUserId === currentUser.id) {
     const currentTickets = window.__currentUserTickets || readLocalTickets(targetUserId);
@@ -807,7 +913,7 @@ async function deleteParticipantTicket(ticket) {
     const filteredMoves = currentMoves.filter((mv) =>
       !(
         (mv.refId && ticket.id && mv.refId === ticket.id) ||
-        (mv.ts && ticket.ts && Math.abs(Number(mv.ts) - Number(ticket.ts)) < 1500 && Number(mv.pointsDelta) === pts)
+        (mv.ts && ticket.ts && Math.abs(Number(mv.ts) - Number(ticket.ts)) < 1500 && mv.title?.includes(ticket.product))
       )
     );
     applyMovementsSnapshot(filteredMoves);
@@ -861,17 +967,19 @@ function renderTicketsModalList(tickets) {
     const noteText = tk.note ? `Nota: ${tk.note}` : `Ticket #${tickets.length - index}`;
     const dateText = tk.purchaseDate || formatDateShort(tk.ts);
     const hasPhoto = Boolean(tk.photoDataUrl);
-    const statusLabel = tk.verified ? "Verificado" : "Registrado";
+    const statusInfo = getTicketStatusInfo(tk);
     const totalLabel = tk.totalAmount ? ` &bull; Importe: ${formatMoneyMXN(tk.totalAmount)}` : "";
 
     item.innerHTML = `
       <div class="ticket-item-main">
         <strong>${tk.product} &times; ${tk.quantity}</strong>
-        <div class="ticket-item-meta">PDV: ${tk.pdv} &bull; ${noteText} &bull; ${statusLabel}${totalLabel}</div>
+        <div class="ticket-item-meta">PDV: ${tk.pdv} &bull; ${noteText}${totalLabel}</div>
         <div class="ticket-item-meta">${dateText ? `Fecha: ${dateText} &bull; ` : ""}Archivo: ${tk.ticketFileName || "Sin adjunto"}</div>
+        <span class="status-badge ${statusInfo.badgeClass}">${statusInfo.label}</span>
+        ${tk.adminComment ? `<div class="admin-comment-note"><strong>Comentario Admin:</strong> ${tk.adminComment}</div>` : ""}
       </div>
       <div class="ticket-item-pts">
-        <span>+${Number(tk.pointsEarned || 0).toLocaleString()} pts</span>
+        <span>${statusInfo.ptsText}</span>
         <div class="ticket-item-actions">
           ${hasPhoto ? '<button type="button" class="btn-view-photo js-open-ticket-photo">Ver foto</button>' : ""}
           <button type="button" class="btn btn-danger-outline btn-sm js-delete-modal-ticket">Eliminar</button>
@@ -922,17 +1030,19 @@ function renderPointsViewTickets() {
   filtered.forEach((tk) => {
     const dateStr = tk.purchaseDate || formatDateShort(tk.ts);
     const hasPhoto = Boolean(tk.photoDataUrl);
+    const statusInfo = getTicketStatusInfo(tk);
     const card = document.createElement("div");
     card.className = "admin-record-card";
 
     card.innerHTML = `
       <div class="admin-record-main">
-        <strong>${tk.product} &times; ${tk.quantity} (+${Number(tk.pointsEarned || 0).toLocaleString()} pts)</strong>
+        <strong>${tk.product} &times; ${tk.quantity} (${statusInfo.ptsText})</strong>
         <div class="admin-record-meta">Fecha: ${dateStr} &bull; PDV: ${tk.pdv} &bull; Importe: ${formatMoneyMXN(tk.totalAmount || 0)}</div>
         <div class="admin-record-meta">${tk.note ? `Nota de venta: ${tk.note}` : "Sin nota adicional"}</div>
-        <span class="status-badge ${tk.verified ? "status-verified" : "status-pending"}">
-          ${tk.verified ? "Verificado" : "Registrado"}
+        <span class="status-badge ${statusInfo.badgeClass}">
+          ${statusInfo.label}
         </span>
+        ${tk.adminComment ? `<div class="admin-comment-note"><strong>Comentario del administrador:</strong> ${tk.adminComment}</div>` : ""}
       </div>
       <div class="admin-record-actions">
         ${hasPhoto ? '<button type="button" class="btn-view-photo js-pts-tk-photo">Ver foto</button>' : ""}
@@ -954,6 +1064,56 @@ function renderPointsViewTickets() {
     card.querySelector(".js-pts-tk-delete")?.addEventListener("click", () => deleteParticipantTicket(tk));
 
     container.appendChild(card);
+  });
+}
+
+function renderCatalogGrid() {
+  const grid = document.getElementById("catalog-grid");
+  if (!grid) return;
+
+  const rewards = getActiveRewards();
+  const pts = Number(currentUser?.points || 0);
+
+  if (!rewards.length) {
+    grid.innerHTML = '<p class="empty-modal-msg">No hay regalos disponibles en el catálogo.</p>';
+    return;
+  }
+
+  grid.innerHTML = "";
+  rewards.forEach((rw, idx) => {
+    const cost = Number(rw.cost || 0);
+    const canAfford = pts >= cost;
+    const tierClass = idx % 3 === 0 ? "tier-1" : idx % 3 === 1 ? "tier-2" : "tier-3";
+
+    const card = document.createElement("article");
+    card.className = "reward-card";
+    card.setAttribute("data-cost", String(cost));
+
+    card.innerHTML = `
+      <div>
+        ${rw.imageUrl ? `<img src="${rw.imageUrl}" alt="${rw.title}" class="reward-card-img" />` : ""}
+        <span class="tier-tag ${tierClass}">${rw.tier || "Recompensa Oficial"}</span>
+        <h3>${rw.title}</h3>
+        <p>${rw.description || ""}</p>
+      </div>
+      <div>
+        <p class="reward-status-note ${canAfford ? "can-redeem" : ""}">
+          ${canAfford ? "Puntos suficientes • Listo para continuar" : `Te faltan ${(cost - pts).toLocaleString()} pts`}
+        </p>
+        <div class="reward-footer">
+          <span class="cost">${cost.toLocaleString()} pts</span>
+          <button type="button" class="btn ${canAfford ? "btn-primary" : "btn-outline"} btn-sm btn-redeem">
+            ${canAfford ? "Continuar" : "Ver detalle"}
+          </button>
+        </div>
+      </div>
+    `;
+
+    card.querySelector(".btn-redeem")?.addEventListener("click", () => {
+      openRedeemModal(rw.title, cost);
+    });
+
+    grid.appendChild(card);
   });
 }
 
@@ -1000,12 +1160,14 @@ function renderAdminDashboard() {
   const tickets = [...(window.__adminTickets || readAllLocalTickets())].sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const redeems = [...(window.__adminRedeems || readAllLocalRedeems())].sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const users = window.__adminUsers || Object.values(readLocalUsers());
+  const rewards = getActiveRewards();
 
   document.getElementById("admin-kpi-users").textContent = String(users.length);
   document.getElementById("admin-kpi-tickets").textContent = String(tickets.length);
   document.getElementById("admin-kpi-redeems").textContent = String(redeems.length);
 
   renderAdminTickets(tickets);
+  renderAdminRewardsList(rewards);
   renderAdminRedeems(redeems);
   renderAdminUsers(users);
 }
@@ -1030,6 +1192,25 @@ function startRealtimeSync(userId, isAdmin) {
       renderSessionUI();
     },
     (err) => console.warn("Sync perfil omitido:", err?.code || err)
+  );
+
+  const unsubRewards = onSnapshot(
+    collection(db, "rewards"),
+    (snap) => {
+      if (snap.empty) {
+        window.__catalogRewards = readLocalRewards();
+      } else {
+        const cloudRewards = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        window.__catalogRewards = cloudRewards;
+        writeLocalRewards(cloudRewards);
+      }
+      renderCatalogGrid();
+      renderSessionUI();
+      if (currentUser && isAdminUser(currentUser)) {
+        renderAdminRewardsList(getActiveRewards());
+      }
+    },
+    (err) => console.warn("Sync regalos omitido:", err?.code || err)
   );
 
   const unsubUserTickets = onSnapshot(
@@ -1113,7 +1294,7 @@ function startRealtimeSync(userId, isAdmin) {
     (err) => console.warn("Sync pedidos usuario omitido:", err?.code || err)
   );
 
-  realtimeUnsubs.push(unsubProfile, unsubUserTickets, unsubUserMovements, unsubUserRedeems);
+  realtimeUnsubs.push(unsubProfile, unsubRewards, unsubUserTickets, unsubUserMovements, unsubUserRedeems);
 
   if (isAdmin) {
     const unsubAllTickets = onSnapshot(
@@ -1203,6 +1384,9 @@ async function enterSessionWithData(existingData, payload) {
   persistActiveSession(currentUser);
   setTicketDateDefault();
   updateTicketAutoTotals();
+
+  window.__catalogRewards = readLocalRewards();
+  renderCatalogGrid();
 
   applyTicketsSnapshot(readLocalTickets(currentUser.id));
   applyMovementsSnapshot(readLocalMovements(currentUser.id));
@@ -1583,8 +1767,6 @@ async function handleTicketSubmit(e) {
       ? items[0].product
       : items.map((i) => `${i.product} x${i.quantity}`).join(", ");
 
-    const newPoints = Number(currentUser.points || 0) + totalPoints;
-    const newLevel = calculateLevel(newPoints);
     const nowTs = Date.now();
     const recordId = `tk_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -1592,6 +1774,7 @@ async function handleTicketSubmit(e) {
       `PDV: ${pdv}`,
       `Fecha: ${ticketDate}`,
       `Total: ${formatMoneyMXN(totalAmount)}`,
+      "Estatus: Pendiente de autorización",
       note ? `Nota: ${note}` : "",
       fileName !== "sin foto" ? fileName : ""
     ].filter(Boolean);
@@ -1614,7 +1797,9 @@ async function handleTicketSubmit(e) {
       ticketFileName: fileName,
       photoDataUrl,
       verified: false,
-      pointsCredited: true,
+      status: "pending",
+      adminComment: "",
+      pointsCredited: false,
       ts: nowTs
     };
 
@@ -1626,6 +1811,8 @@ async function handleTicketSubmit(e) {
       title: summaryTitle,
       subtitle: extraParts.join(" • "),
       pointsDelta: totalPoints,
+      credited: false,
+      adminComment: "",
       ticketFileName: fileName !== "sin foto" ? fileName : "",
       photoDataUrl,
       ts: nowTs
@@ -1633,9 +1820,6 @@ async function handleTicketSubmit(e) {
 
     saveLocalTicket(currentUser.id, ticketRecord);
     saveLocalMovement(currentUser.id, movementRecord);
-    currentUser.points = newPoints;
-    currentUser.level = newLevel;
-    saveLocalUser(currentUser);
 
     applyTicketsSnapshot([ticketRecord, ...(window.__currentUserTickets || [])]);
     applyMovementsSnapshot([movementRecord, ...(window.__currentUserMovements || [])]);
@@ -1646,7 +1830,7 @@ async function handleTicketSubmit(e) {
     clearTicketPhoto();
     resetTicketFormItems();
     setTicketDateDefault();
-    showToast(`Ticket guardado (${formatMoneyMXN(totalAmount)}): +${totalPoints.toLocaleString()} pts.`);
+    showToast(`Ticket enviado (${formatMoneyMXN(totalAmount)}). Pendiente de autorización del admin (+${totalPoints.toLocaleString()} pts).`);
 
     if (db) {
       try {
@@ -1661,12 +1845,6 @@ async function handleTicketSubmit(e) {
         await setDoc(doc(db, "movements", movementRecord.id), {
           ...cloudMove,
           createdAt: serverTimestamp()
-        });
-
-        await updateDoc(doc(db, "participants", currentUser.id), {
-          points: newPoints,
-          level: newLevel,
-          updatedAt: serverTimestamp()
         });
       } catch (cloudErr) {
         console.warn("Ticket guardado localmente, pendiente en nube:", cloudErr?.code || cloudErr);
@@ -1728,6 +1906,7 @@ async function handleRedeemSubmit(e) {
       title: `Canje: ${rewardName}`,
       subtitle: `Envío: ${shippingSummary}`,
       pointsDelta: -cost,
+      credited: true,
       ts: nowTs
     };
 
@@ -1824,17 +2003,26 @@ async function handleRedeemSubmit(e) {
   }
 }
 
-async function verifyTicketAdmin(ticket) {
+async function updateTicketAdminDecision(ticket, { approve, comment }) {
   if (!currentUser || !isAdminUser(currentUser) || !ticket) return;
 
   const targetUserId = ticket.userId || currentUser.id;
-  const ptsToCredit = (!ticket.verified && ticket.pointsCredited === false)
-    ? Number(ticket.pointsEarned || 0)
-    : 0;
+  const cleanComment = (comment || "").trim();
+  const shouldCreditNow = approve && !ticket.pointsCredited;
+  const ptsToCredit = shouldCreditNow ? Number(ticket.pointsEarned || 0) : 0;
+
+  const nextVerified = approve ? true : Boolean(ticket.verified);
+  const nextStatus = approve ? "authorized" : (ticket.verified ? "authorized" : "rejected");
 
   window.__adminTickets = (window.__adminTickets || []).map((item) =>
     (item.id && ticket.id && item.id === ticket.id) || (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
-      ? { ...item, verified: true, pointsCredited: true }
+      ? {
+          ...item,
+          verified: nextVerified,
+          status: nextStatus,
+          adminComment: cleanComment,
+          pointsCredited: approve ? true : Boolean(item.pointsCredited)
+        }
       : item
   );
   renderAdminDashboard();
@@ -1846,25 +2034,76 @@ async function verifyTicketAdmin(ticket) {
   const localList = readLocalTickets(targetUserId);
   const updatedLocal = localList.map((item) =>
     (item.id && ticket.id && item.id === ticket.id) || (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
-      ? { ...item, verified: true, pointsCredited: true }
+      ? {
+          ...item,
+          verified: nextVerified,
+          status: nextStatus,
+          adminComment: cleanComment,
+          pointsCredited: approve ? true : Boolean(item.pointsCredited)
+        }
       : item
   );
   writeLocalTickets(targetUserId, updatedLocal);
 
+  const localMoves = readLocalMovements(targetUserId);
+  const updatedMoves = localMoves.map((mv) => {
+    if ((mv.refId && ticket.id && mv.refId === ticket.id) || (mv.ts && ticket.ts && Math.abs(Number(mv.ts) - Number(ticket.ts)) < 1500)) {
+      const baseSub = String(mv.subtitle || "")
+        .replace(/ • Estatus: [^•]+/g, "")
+        .replace(/ • Comentario Admin: .+$/g, "");
+      const statusSuffix = approve ? " • Estatus: Autorizado" : " • Estatus: No autorizado";
+      const commentSuffix = cleanComment ? ` • Comentario Admin: ${cleanComment}` : "";
+      return {
+        ...mv,
+        credited: approve ? true : Boolean(mv.credited),
+        adminComment: cleanComment,
+        subtitle: `${baseSub}${statusSuffix}${commentSuffix}`
+      };
+    }
+    return mv;
+  });
+  writeLocalMovements(targetUserId, updatedMoves);
+
+  if (targetUserId === currentUser.id) {
+    applyTicketsSnapshot(updatedLocal);
+    applyMovementsSnapshot(updatedMoves);
+  }
+
   if (db && ticket.id && !String(ticket.id).startsWith("local_")) {
     try {
       await updateDoc(doc(db, "tickets", ticket.id), {
-        verified: true,
-        pointsCredited: true,
+        verified: nextVerified,
+        status: nextStatus,
+        adminComment: cleanComment,
+        pointsCredited: approve ? true : Boolean(ticket.pointsCredited),
         verifiedBy: currentUser.email,
         verifiedAt: serverTimestamp()
       });
+
+      const mvSnap = await getDocs(query(collection(db, "movements"), where("refId", "==", ticket.id)));
+      for (const d of mvSnap.docs) {
+        const mvData = d.data();
+        const baseSub = String(mvData.subtitle || "")
+          .replace(/ • Estatus: [^•]+/g, "")
+          .replace(/ • Comentario Admin: .+$/g, "");
+        const statusSuffix = approve ? " • Estatus: Autorizado" : " • Estatus: No autorizado";
+        const commentSuffix = cleanComment ? ` • Comentario Admin: ${cleanComment}` : "";
+        await updateDoc(d.ref, {
+          credited: approve ? true : Boolean(mvData.credited),
+          adminComment: cleanComment,
+          subtitle: `${baseSub}${statusSuffix}${commentSuffix}`
+        });
+      }
     } catch (e) {
-      console.warn("Error verificando ticket en Firestore:", e?.code || e);
+      console.warn("Error actualizando ticket en Firestore:", e?.code || e);
     }
   }
 
-  showToast(`Ticket "${ticket.product}" verificado.`);
+  if (approve) {
+    showToast(`Ticket "${ticket.product}" autorizado y +${Number(ticket.pointsEarned || 0).toLocaleString()} pts acreditados.`);
+  } else {
+    showToast(`Comentario guardado en "${ticket.product}".`);
+  }
 }
 
 async function deleteTicketAdmin(ticket) {
@@ -1872,7 +2111,7 @@ async function deleteTicketAdmin(ticket) {
 
   const targetUserId = ticket.userId || currentUser.id;
   const pts = Number(ticket.pointsEarned || 0);
-  const shouldRevertPts = ticket.pointsCredited !== false && pts > 0;
+  const shouldRevertPts = Boolean(ticket.verified && ticket.pointsCredited && pts > 0);
 
   window.__adminTickets = (window.__adminTickets || []).filter((item) =>
     !(
@@ -1919,6 +2158,159 @@ async function deleteTicketAdmin(ticket) {
   }
 
   showToast(`Ticket "${ticket.product}" eliminado.`);
+}
+
+async function handleAddRewardSubmit(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (!currentUser || !isAdminUser(currentUser)) return;
+
+  const title = document.getElementById("reward-title-input").value.trim();
+  const cost = parseInt(document.getElementById("reward-points-input").value || "0", 10);
+  const tier = document.getElementById("reward-tier-input").value.trim() || "Recompensa Oficial";
+  const description = document.getElementById("reward-desc-input").value.trim();
+  const urlInput = document.getElementById("reward-image-url").value.trim();
+  const fileInput = document.getElementById("reward-image-file");
+  const rawFile = fileInput.files?.[0];
+
+  if (!title) {
+    showToast("Ingresa el nombre del regalo.");
+    return;
+  }
+  if (!cost || cost <= 0) {
+    showToast("Ingresa un valor de puntos mayor a 0.");
+    return;
+  }
+
+  const btn = document.getElementById("btn-save-new-reward");
+  btn.disabled = true;
+
+  try {
+    let imageUrl = urlInput;
+    if (rawFile && rawFile.type.startsWith("image/")) {
+      imageUrl = await compressImageFile(rawFile, 720, 0.78);
+    }
+
+    const rewardId = `rw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const newReward = {
+      id: rewardId,
+      title,
+      tier,
+      description,
+      cost,
+      imageUrl,
+      ts: Date.now()
+    };
+
+    const currentList = getActiveRewards();
+    const updated = [...currentList, newReward];
+    window.__catalogRewards = updated;
+    writeLocalRewards(updated);
+    renderCatalogGrid();
+    renderAdminRewardsList(updated);
+
+    if (db) {
+      try {
+        await setDoc(doc(db, "rewards", rewardId), {
+          ...newReward,
+          createdAt: serverTimestamp()
+        });
+      } catch (cloudErr) {
+        console.warn("Regalo guardado localmente:", cloudErr?.code || cloudErr);
+      }
+    }
+
+    document.getElementById("admin-add-reward-form").reset();
+    showToast(`Regalo "${title}" añadido (${cost.toLocaleString()} pts).`);
+  } catch (err) {
+    console.error(err);
+    showToast("Error al añadir regalo.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deleteRewardAdmin(reward) {
+  if (!currentUser || !isAdminUser(currentUser) || !reward) return;
+
+  const updated = getActiveRewards().filter((r) => r.id !== reward.id);
+  window.__catalogRewards = updated;
+  writeLocalRewards(updated);
+  renderCatalogGrid();
+  renderAdminRewardsList(updated);
+
+  if (db && reward.id && !String(reward.id).startsWith("default_")) {
+    try {
+      await deleteDoc(doc(db, "rewards", reward.id));
+    } catch (e) {
+      console.warn("Error eliminando regalo en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Regalo "${reward.title}" eliminado.`);
+}
+
+async function changeUserRoleAdmin(targetUser, nextRole) {
+  if (!currentUser || !isAdminUser(currentUser) || !targetUser) return;
+  const cleanRole = nextRole === "admin" ? "admin" : "participante";
+
+  const updatedUser = {
+    ...targetUser,
+    profile: cleanRole
+  };
+  saveLocalUser(updatedUser);
+
+  window.__adminUsers = (window.__adminUsers || Object.values(readLocalUsers())).map((u) =>
+    u.id === targetUser.id ? updatedUser : u
+  );
+  renderAdminDashboard();
+
+  if (db) {
+    try {
+      await updateDoc(doc(db, "participants", targetUser.id), {
+        profile: cleanRole,
+        updatedAt: serverTimestamp()
+      });
+    } catch (e) {
+      console.warn("Error actualizando rol en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Rol de ${targetUser.email || targetUser.id} actualizado a ${cleanRole.toUpperCase()}.`);
+}
+
+async function deleteUserAdmin(targetUser) {
+  if (!currentUser || !isAdminUser(currentUser) || !targetUser) return;
+  if (targetUser.id === currentUser.id) {
+    showToast("No puedes eliminar tu propia cuenta mientras tienes sesión activa.");
+    return;
+  }
+
+  removeLocalUserRecord(targetUser.id);
+
+  window.__adminUsers = (window.__adminUsers || []).filter((u) => u.id !== targetUser.id);
+  window.__adminTickets = (window.__adminTickets || []).filter((t) => t.userId !== targetUser.id);
+  window.__adminRedeems = (window.__adminRedeems || []).filter((r) => r.userId !== targetUser.id);
+  renderAdminDashboard();
+
+  if (db) {
+    try {
+      await deleteDoc(doc(db, "participants", targetUser.id));
+
+      const tkSnap = await getDocs(query(collection(db, "tickets"), where("userId", "==", targetUser.id)));
+      for (const d of tkSnap.docs) await deleteDoc(d.ref);
+
+      const mvSnap = await getDocs(query(collection(db, "movements"), where("userId", "==", targetUser.id)));
+      for (const d of mvSnap.docs) await deleteDoc(d.ref);
+
+      const rdSnap = await getDocs(query(collection(db, "redemptions"), where("userId", "==", targetUser.id)));
+      for (const d of rdSnap.docs) await deleteDoc(d.ref);
+    } catch (e) {
+      console.warn("Error eliminando usuario en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Usuario ${targetUser.email || targetUser.id} eliminado.`);
 }
 
 async function verifyRedeemAdmin(redeem) {
@@ -2023,6 +2415,7 @@ function renderAdminTickets(tickets) {
     const card = document.createElement("div");
     card.className = "admin-record-card";
     const isVer = Boolean(tk.verified);
+    const isRej = tk.status === "rejected" && !isVer;
     const dateStr = tk.purchaseDate || formatDateShort(tk.ts);
 
     card.innerHTML = `
@@ -2030,20 +2423,28 @@ function renderAdminTickets(tickets) {
         <strong>${tk.product} &times; ${tk.quantity} (+${Number(tk.pointsEarned || 0).toLocaleString()} pts)</strong>
         <div class="admin-record-meta">Usuario: ${tk.userName || tk.email || tk.userId} &bull; PDV: ${tk.pdv}${dateStr ? ` &bull; ${dateStr}` : ""} &bull; Total: ${formatMoneyMXN(tk.totalAmount || 0)}</div>
         <div class="admin-record-meta">${tk.note ? `Nota: ${tk.note} &bull; ` : ""}Archivo: ${tk.ticketFileName || "Sin foto"}</div>
-        <span class="status-badge ${isVer ? "status-verified" : "status-pending"}">
-          ${isVer ? "Verificado" : "Pendiente de verificar"}
+        <span class="status-badge ${isVer ? "status-verified" : isRej ? "status-rejected" : "status-pending"}">
+          ${isVer ? "Autorizado y puntos sumados" : isRej ? "No autorizado" : "Pendiente de autorización"}
         </span>
+        <div class="admin-comment-box">
+          <input type="text" class="admin-comment-input js-admin-tk-comment" placeholder="Escribe un comentario para el participante..." value="${(tk.adminComment || "").replace(/"/g, "&quot;")}" />
+          <button type="button" class="btn btn-outline btn-sm js-admin-tk-save-comment">
+            ${isVer ? "Guardar comentario" : "Rechazar / Comentar"}
+          </button>
+        </div>
       </div>
       <div class="admin-record-actions">
         ${tk.photoDataUrl ? '<button type="button" class="btn-view-photo js-admin-tk-photo">Ver foto</button>' : ""}
         <button type="button" class="btn btn-verify btn-sm js-admin-tk-verify" ${isVer ? "disabled" : ""}>
-          ${isVer ? "Verificado" : "Verificar"}
+          ${isVer ? "Autorizado" : "Autorizar y sumar pts"}
         </button>
         <button type="button" class="btn btn-danger-outline btn-sm js-admin-tk-delete">
           Eliminar
         </button>
       </div>
     `;
+
+    const commentInput = card.querySelector(".js-admin-tk-comment");
 
     card.querySelector(".js-admin-tk-photo")?.addEventListener("click", () => {
       openPhotoModal({
@@ -2054,9 +2455,49 @@ function renderAdminTickets(tickets) {
       });
     });
 
-    card.querySelector(".js-admin-tk-verify")?.addEventListener("click", () => verifyTicketAdmin(tk));
+    card.querySelector(".js-admin-tk-verify")?.addEventListener("click", () => {
+      updateTicketAdminDecision(tk, { approve: true, comment: commentInput?.value || "" });
+    });
+
+    card.querySelector(".js-admin-tk-save-comment")?.addEventListener("click", () => {
+      updateTicketAdminDecision(tk, { approve: false, comment: commentInput?.value || "" });
+    });
+
     card.querySelector(".js-admin-tk-delete")?.addEventListener("click", () => deleteTicketAdmin(tk));
 
+    container.appendChild(card);
+  });
+}
+
+function renderAdminRewardsList(rewardsList) {
+  const container = document.getElementById("admin-rewards-list");
+  if (!container) return;
+
+  if (!rewardsList.length) {
+    container.innerHTML = '<p class="empty-modal-msg">No hay regalos configurados en el catálogo.</p>';
+    return;
+  }
+
+  container.innerHTML = "";
+  rewardsList.forEach((rw) => {
+    const card = document.createElement("div");
+    card.className = "admin-record-card";
+
+    card.innerHTML = `
+      ${rw.imageUrl ? `<img src="${rw.imageUrl}" alt="${rw.title}" class="reward-admin-thumb" />` : ""}
+      <div class="admin-record-main">
+        <strong>${rw.title} &bull; ${Number(rw.cost || 0).toLocaleString()} pts</strong>
+        <div class="admin-record-meta">${rw.tier || "Recompensa Oficial"}</div>
+        <div class="admin-record-meta">${rw.description || ""}</div>
+      </div>
+      <div class="admin-record-actions">
+        <button type="button" class="btn btn-danger-outline btn-sm js-admin-rw-delete">
+          Eliminar regalo
+        </button>
+      </div>
+    `;
+
+    card.querySelector(".js-admin-rw-delete")?.addEventListener("click", () => deleteRewardAdmin(rw));
     container.appendChild(card);
   });
 }
@@ -2107,7 +2548,7 @@ function renderAdminUsers(usersList) {
   if (!container) return;
 
   if (!usersList.length) {
-    container.innerHTML = '<p class="empty-modal-msg">No hay participantes registrados.</p>';
+    container.innerHTML = '<p class="empty-modal-msg">No hay usuarios registrados.</p>';
     return;
   }
 
@@ -2115,18 +2556,36 @@ function renderAdminUsers(usersList) {
   usersList.forEach((u) => {
     const card = document.createElement("div");
     card.className = "admin-record-card";
-    const profileLabel = String(u.profile || DEFAULT_PROFILE).toLowerCase() === "admin" ? "ADMIN" : "PARTICIPANTE";
+    const currentRole = String(u.profile || DEFAULT_PROFILE).toLowerCase() === "admin" ? "admin" : "participante";
+    const isSelf = currentUser && u.id === currentUser.id;
 
     card.innerHTML = `
       <div class="admin-record-main">
         <strong>${u.name || u.email || u.id} &bull; ${Number(u.points || 0).toLocaleString()} pts (${u.level || calculateLevel(Number(u.points || 0))})</strong>
         <div class="admin-record-meta">Correo: ${u.email || "N/A"} &bull; WhatsApp: ${u.whatsapp || "N/A"}</div>
         <div class="admin-record-meta">Dirección principal: ${u.address || "No registrada"}</div>
-        <span class="status-badge ${profileLabel === "ADMIN" ? "status-verified" : "status-pending"}">
-          Perfil: ${profileLabel}
+        <span class="status-badge ${currentRole === "admin" ? "status-verified" : "status-pending"}">
+          Rol actual: ${currentRole.toUpperCase()}
         </span>
       </div>
+      <div class="admin-record-actions">
+        <select class="admin-role-select js-admin-user-role" aria-label="Cambiar rol">
+          <option value="participante" ${currentRole === "participante" ? "selected" : ""}>Participante</option>
+          <option value="admin" ${currentRole === "admin" ? "selected" : ""}>Admin</option>
+        </select>
+        <button type="button" class="btn btn-danger-outline btn-sm js-admin-user-delete" ${isSelf ? "disabled" : ""}>
+          Eliminar
+        </button>
+      </div>
     `;
+
+    card.querySelector(".js-admin-user-role")?.addEventListener("change", (e) => {
+      changeUserRoleAdmin(u, e.target.value);
+    });
+
+    card.querySelector(".js-admin-user-delete")?.addEventListener("click", () => {
+      deleteUserAdmin(u);
+    });
 
     container.appendChild(card);
   });
@@ -2138,6 +2597,7 @@ async function loadAdminData() {
   let tickets = readAllLocalTickets();
   let redeems = readAllLocalRedeems();
   let users = Object.values(readLocalUsers());
+  let rewards = readLocalRewards();
 
   if (db) {
     try {
@@ -2159,6 +2619,17 @@ async function loadAdminData() {
       if (cloudTk.length) tickets = cloudTk;
     } catch (e) {
       console.warn("Error cargando tickets admin:", e?.code || e);
+    }
+
+    try {
+      const rwSnap = await getDocs(collection(db, "rewards"));
+      const cloudRw = rwSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (cloudRw.length) {
+        rewards = cloudRw;
+        writeLocalRewards(cloudRw);
+      }
+    } catch (e) {
+      console.warn("Error cargando regalos admin:", e?.code || e);
     }
 
     try {
@@ -2186,6 +2657,7 @@ async function loadAdminData() {
   }
 
   window.__adminTickets = tickets;
+  window.__catalogRewards = rewards;
   window.__adminRedeems = redeems;
   window.__adminUsers = users;
   renderAdminDashboard();
@@ -2197,8 +2669,8 @@ function renderFilteredMovements(rows) {
 
   const filtered = rows.filter((item) => {
     const delta = Number(item.pointsDelta || 0);
-    if (movementFilter === "earned") return delta >= 0;
-    if (movementFilter === "spent") return delta < 0;
+    if (movementFilter === "earned") return item.type === "earned" || delta >= 0;
+    if (movementFilter === "spent") return item.type === "spent" || delta < 0;
     return true;
   });
 
@@ -2211,8 +2683,16 @@ function renderFilteredMovements(rows) {
   filtered.slice(0, 10).forEach((item) => {
     const li = document.createElement("li");
     const delta = Number(item.pointsDelta || 0);
-    const positive = delta >= 0;
+    const isSpent = item.type === "spent" || delta < 0;
+    const isCredited = isSpent || item.credited === true;
     const hasPhoto = Boolean(item.photoDataUrl);
+
+    const ptsClass = isSpent ? "pts-minus" : isCredited ? "pts-plus" : "pts-pending";
+    const ptsLabel = isSpent
+      ? `${delta.toLocaleString()} pts`
+      : isCredited
+        ? `+${Math.abs(delta).toLocaleString()} pts`
+        : `+${Math.abs(delta).toLocaleString()} pts (pendiente)`;
 
     li.innerHTML = `
       <div>
@@ -2220,8 +2700,8 @@ function renderFilteredMovements(rows) {
         <small>${item.subtitle || ""}</small>
       </div>
       <div class="history-right">
-        <span class="${positive ? "pts-plus" : "pts-minus"}">
-          ${positive ? "+" : ""}${delta.toLocaleString()} pts
+        <span class="${ptsClass}">
+          ${ptsLabel}
         </span>
         ${hasPhoto ? '<button type="button" class="btn-view-photo js-open-move-photo">Ver foto</button>' : ""}
       </div>
@@ -2320,31 +2800,6 @@ async function loadMovements() {
   applyMovementsSnapshot(rows);
 }
 
-function updateCatalogCards(pts) {
-  document.querySelectorAll(".reward-card").forEach((card) => {
-    const cost = parseInt(card.getAttribute("data-cost") || "0", 10);
-    const btn = card.querySelector(".btn-redeem");
-    const note = card.querySelector(".reward-status-note");
-    const canAfford = pts >= cost;
-
-    if (btn) {
-      btn.disabled = false;
-      btn.classList.toggle("btn-outline", !canAfford);
-      btn.classList.toggle("btn-primary", canAfford);
-      btn.textContent = canAfford ? "Continuar" : "Ver detalle";
-    }
-    if (note) {
-      if (canAfford) {
-        note.textContent = "Puntos suficientes • Listo para continuar";
-        note.classList.add("can-redeem");
-      } else {
-        note.textContent = `Te faltan ${(cost - pts).toLocaleString()} pts`;
-        note.classList.remove("can-redeem");
-      }
-    }
-  });
-}
-
 function renderSessionUI() {
   const logged = Boolean(currentUser);
   const admin = logged && isAdminUser(currentUser);
@@ -2385,19 +2840,21 @@ function renderSessionUI() {
   if (ptsViewLevel) ptsViewLevel.textContent = lvl;
   if (ptsViewBar) ptsViewBar.style.width = `${pct}%`;
 
+  const rewards = getActiveRewards();
+  const nextReward = rewards.find((r) => Number(r.cost || 0) > pts);
+
   if (ptsViewGoal) {
-    if (pts < 2500) {
-      ptsViewGoal.textContent = `Te faltan ${(2500 - pts).toLocaleString()} pts para Kit Desayuno Nutella (2,500 pts)`;
-    } else if (pts < 5500) {
-      ptsViewGoal.textContent = `Te faltan ${(5500 - pts).toLocaleString()} pts para Tarjeta de Regalo $500 MXN (5,500 pts)`;
-    } else if (pts < 15000) {
-      ptsViewGoal.textContent = `Te faltan ${(15000 - pts).toLocaleString()} pts para Escapada Familiar 4D / 3N (15,000 pts)`;
+    if (nextReward) {
+      const diff = Number(nextReward.cost || 0) - pts;
+      ptsViewGoal.textContent = `Te faltan ${diff.toLocaleString()} pts para ${nextReward.title} (${Number(nextReward.cost || 0).toLocaleString()} pts)`;
+    } else if (rewards.length) {
+      ptsViewGoal.textContent = "¡Ya tienes puntos suficientes para cualquier regalo del catálogo!";
     } else {
-      ptsViewGoal.textContent = "¡Ya alcanzaste el nivel de recompensas top!";
+      ptsViewGoal.textContent = "Acumula puntos registrando tus tickets.";
     }
   }
 
-  updateCatalogCards(pts);
+  renderCatalogGrid();
 }
 
 function bindEvents() {
@@ -2455,11 +2912,13 @@ function bindEvents() {
       btn.classList.add("active");
       const tab = btn.getAttribute("data-admin-tab");
       document.getElementById("admin-tickets-panel").classList.toggle("hidden", tab !== "tickets");
+      document.getElementById("admin-rewards-panel").classList.toggle("hidden", tab !== "rewards");
       document.getElementById("admin-redeems-panel").classList.toggle("hidden", tab !== "redeems");
       document.getElementById("admin-users-panel").classList.toggle("hidden", tab !== "users");
     });
   });
   document.getElementById("btn-admin-refresh").addEventListener("click", loadAdminData);
+  document.getElementById("admin-add-reward-form")?.addEventListener("submit", handleAddRewardSubmit);
 
   document.getElementById("btn-open-tickets-modal").addEventListener("click", openTicketsModal);
   document.getElementById("btn-close-tickets-modal").addEventListener("click", closeTicketsModal);
@@ -2513,14 +2972,6 @@ function bindEvents() {
       renderFilteredMovements(window.__currentUserMovements || []);
     });
   });
-
-  document.querySelectorAll(".btn-redeem").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const reward = btn.getAttribute("data-reward");
-      const cost = parseInt(btn.getAttribute("data-cost"), 10);
-      openRedeemModal(reward, cost);
-    });
-  });
 }
 
 async function restoreSessionIfAny() {
@@ -2546,6 +2997,8 @@ async function initApp() {
   bindEvents();
   setTicketDateDefault();
   updateTicketAutoTotals();
+  window.__catalogRewards = readLocalRewards();
+  renderCatalogGrid();
   const restored = await restoreSessionIfAny();
   if (!restored) {
     setAuthMode("login");
