@@ -15,6 +15,7 @@ import {
   query,
   where,
   getDocs,
+  onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
@@ -54,6 +55,18 @@ let pendingRedeem = null;
 let previewObjectUrl = null;
 let compressedPhotoDataUrl = "";
 let confettiTimer = null;
+let realtimeUnsubs = [];
+
+function stopRealtimeSync() {
+  realtimeUnsubs.forEach((unsub) => {
+    try {
+      if (typeof unsub === "function") unsub();
+    } catch (e) {
+      console.warn("Error cerrando suscripción:", e);
+    }
+  });
+  realtimeUnsubs = [];
+}
 
 function isAdminUser(user) {
   return String(user?.profile || "").trim().toLowerCase() === "admin";
@@ -110,7 +123,14 @@ function getUserDocId(email) {
 function formatDateShort(ts) {
   const d = ts ? new Date(ts) : new Date();
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("es-MX", { day: "2-digit", month: "short" });
+  return d.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function formatMoneyMXN(val) {
+  return `$${Number(val || 0).toLocaleString("es-MX", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })} MXN`;
 }
 
 function readLocalUsers() {
@@ -129,6 +149,7 @@ function saveLocalUser(userObj) {
       name: userObj.name,
       email: userObj.email,
       whatsapp: userObj.whatsapp || "",
+      address: userObj.address || "",
       password: userObj.password || "",
       profile: userObj.profile || DEFAULT_PROFILE,
       provider: userObj.provider || "email_password",
@@ -165,7 +186,7 @@ function readLocalMovements(userId) {
 function writeLocalMovements(userId, list) {
   try {
     const all = JSON.parse(localStorage.getItem(LOCAL_MOVES_KEY) || "{}");
-    all[userId] = list.slice(0, 40);
+    all[userId] = list.slice(0, 60);
     localStorage.setItem(LOCAL_MOVES_KEY, JSON.stringify(all));
   } catch (e) {
     console.warn("No se pudo actualizar movimientos locales:", e);
@@ -194,7 +215,7 @@ function readLocalTickets(userId) {
 function writeLocalTickets(userId, list) {
   try {
     const all = JSON.parse(localStorage.getItem(LOCAL_TICKETS_KEY) || "{}");
-    all[userId] = list.slice(0, 50);
+    all[userId] = list.slice(0, 60);
     localStorage.setItem(LOCAL_TICKETS_KEY, JSON.stringify(all));
   } catch (e) {
     console.warn("No se pudo actualizar tickets locales:", e);
@@ -234,7 +255,7 @@ function readLocalRedeems(userId) {
 function writeLocalRedeems(userId, list) {
   try {
     const all = JSON.parse(localStorage.getItem(LOCAL_REDEEMS_KEY) || "{}");
-    all[userId] = list.slice(0, 50);
+    all[userId] = list.slice(0, 60);
     localStorage.setItem(LOCAL_REDEEMS_KEY, JSON.stringify(all));
   } catch (e) {
     console.warn("No se pudo actualizar canjes locales:", e);
@@ -268,13 +289,17 @@ async function adjustUserPoints(targetUserId, deltaPoints) {
 
   const users = readLocalUsers();
   const localTarget = users[targetUserId];
-  let currentPts = Number(localTarget?.points || 0);
+  let currentPts = Number(
+    currentUser && currentUser.id === targetUserId
+      ? currentUser.points
+      : localTarget?.points || 0
+  );
 
   if (db) {
     try {
       const snap = await getDoc(doc(db, "participants", targetUserId));
       if (snap.exists()) {
-        currentPts = Number(snap.data().points || currentPts);
+        currentPts = Number(snap.data().points ?? currentPts);
       }
     } catch (e) {
       console.warn("No se pudo leer puntaje en Firestore:", e?.code || e);
@@ -341,6 +366,130 @@ function compressImageFile(file, maxWidth = 1080, quality = 0.82) {
   });
 }
 
+function collectTicketLineItems() {
+  const rows = Array.from(document.querySelectorAll("#ticket-items-container .ticket-line-row"));
+  let totalAmount = 0;
+  let totalPoints = 0;
+  let totalQty = 0;
+  const items = [];
+
+  rows.forEach((row) => {
+    const sel = row.querySelector(".js-item-product");
+    const qtyInput = row.querySelector(".js-item-qty");
+    const priceInput = row.querySelector(".js-item-price");
+
+    const ptsPerUnit = parseInt(sel?.value || "0", 10) || 0;
+    const productName = sel?.options?.[sel.selectedIndex]?.getAttribute("data-name") ||
+      sel?.options?.[sel.selectedIndex]?.text?.split(" (")[0] ||
+      "Producto";
+    const qty = Math.max(0, parseInt(qtyInput?.value || "0", 10) || 0);
+    const unitPrice = Math.max(0, parseFloat(priceInput?.value || "0") || 0);
+    const subtotal = Number((qty * unitPrice).toFixed(2));
+    const points = ptsPerUnit * qty;
+
+    totalAmount += subtotal;
+    totalPoints += points;
+    totalQty += qty;
+
+    items.push({
+      product: productName,
+      quantity: qty,
+      unitPrice,
+      subtotal,
+      points
+    });
+  });
+
+  return {
+    items,
+    totalAmount: Number(totalAmount.toFixed(2)),
+    totalPoints,
+    totalQty
+  };
+}
+
+function updateTicketAutoTotals() {
+  const { totalAmount, totalPoints } = collectTicketLineItems();
+  const totalEl = document.getElementById("ticket-auto-total");
+  const ptsEl = document.getElementById("ticket-auto-points");
+  if (totalEl) totalEl.textContent = formatMoneyMXN(totalAmount);
+  if (ptsEl) ptsEl.textContent = `+${totalPoints.toLocaleString()} pts`;
+}
+
+function addProductLineRow() {
+  const container = document.getElementById("ticket-items-container");
+  if (!container) return;
+
+  const row = document.createElement("div");
+  row.className = "ticket-line-row";
+  row.innerHTML = `
+    <div class="form-group">
+      <label>Producto</label>
+      <select class="js-item-product">
+        <option value="900" data-name="Cubeta de 3 kg" selected>Cubeta de 3 kg (+900 pts)</option>
+        <option value="350" data-name="Manga pastelera 1 kg">Manga pastelera 1 kg (+350 pts)</option>
+        <option value="450" data-name="Dispensador térmico + Cartucho 1 kg">Dispensador térmico + Cartucho 1 kg (+450 pts)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Cantidad</label>
+      <input type="number" class="js-item-qty" min="1" max="50" value="1" required />
+    </div>
+    <div class="form-group">
+      <label>Precio unitario ($)</label>
+      <input type="number" class="js-item-price" min="0" step="0.01" placeholder="0.00" required />
+    </div>
+    <button type="button" class="btn-remove-row js-remove-line-row" aria-label="Quitar producto">&times;</button>
+  `;
+
+  row.querySelectorAll("select, input").forEach((el) => {
+    el.addEventListener("input", updateTicketAutoTotals);
+    el.addEventListener("change", updateTicketAutoTotals);
+  });
+
+  row.querySelector(".js-remove-line-row")?.addEventListener("click", () => {
+    if (container.querySelectorAll(".ticket-line-row").length > 1) {
+      row.remove();
+      updateTicketAutoTotals();
+    } else {
+      showToast("Debe quedar al menos un producto en el ticket.");
+    }
+  });
+
+  container.appendChild(row);
+  updateTicketAutoTotals();
+}
+
+function resetTicketFormItems() {
+  const container = document.getElementById("ticket-items-container");
+  if (!container) return;
+  container.innerHTML = `
+    <div class="ticket-line-row">
+      <div class="form-group">
+        <label>Producto</label>
+        <select class="js-item-product">
+          <option value="900" data-name="Cubeta de 3 kg" selected>Cubeta de 3 kg (+900 pts)</option>
+          <option value="350" data-name="Manga pastelera 1 kg">Manga pastelera 1 kg (+350 pts)</option>
+          <option value="450" data-name="Dispensador térmico + Cartucho 1 kg">Dispensador térmico + Cartucho 1 kg (+450 pts)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Cantidad</label>
+        <input type="number" class="js-item-qty" min="1" max="50" value="1" required />
+      </div>
+      <div class="form-group">
+        <label>Precio unitario ($)</label>
+        <input type="number" class="js-item-price" min="0" step="0.01" placeholder="0.00" required />
+      </div>
+    </div>
+  `;
+  container.querySelectorAll("select, input").forEach((el) => {
+    el.addEventListener("input", updateTicketAutoTotals);
+    el.addEventListener("change", updateTicketAutoTotals);
+  });
+  updateTicketAutoTotals();
+}
+
 function jumpToAuthCard(mode) {
   setAuthMode(mode);
   const card = document.getElementById("auth-card");
@@ -376,7 +525,7 @@ function toggleRecoveryPanel(showRecovery) {
   document.getElementById("auth-subheading").textContent = showRecovery
     ? "Valida tu correo y tu WhatsApp guardado para restablecer tu contraseña."
     : isRegister
-      ? "Registra tus datos y guarda tu número de WhatsApp."
+      ? "Registra tus datos, tu WhatsApp y tu dirección principal."
       : "Ingresa tu correo y contraseña o continúa con Google.";
 
   if (showRecovery) {
@@ -398,6 +547,7 @@ function setAuthMode(mode) {
 
   document.getElementById("name-group").classList.toggle("hidden", !isRegister);
   document.getElementById("whatsapp-group").classList.toggle("hidden", !isRegister);
+  document.getElementById("address-group").classList.toggle("hidden", !isRegister);
 
   document.getElementById("divider-label").textContent = isRegister
     ? "o registra con correo y WhatsApp"
@@ -410,26 +560,32 @@ function setAuthMode(mode) {
 }
 
 function showView(viewName) {
-  if ((viewName === "admin") && (!currentUser || !isAdminUser(currentUser))) {
+  if (viewName === "admin" && (!currentUser || !isAdminUser(currentUser))) {
     showToast("Acceso restringido al perfil admin.");
     viewName = currentUser ? "dashboard" : "auth";
   }
 
-  if ((viewName === "dashboard" || viewName === "catalog" || viewName === "admin") && !currentUser) {
+  if (
+    (viewName === "dashboard" || viewName === "points" || viewName === "catalog" || viewName === "orders" || viewName === "admin") &&
+    !currentUser
+  ) {
     showView("auth");
     return;
   }
 
-  document.getElementById("view-auth").classList.add("hidden");
-  document.getElementById("view-dashboard").classList.add("hidden");
-  document.getElementById("view-catalog").classList.add("hidden");
-  document.getElementById("view-admin").classList.add("hidden");
+  ["auth", "dashboard", "points", "catalog", "orders", "admin"].forEach((v) => {
+    document.getElementById(`view-${v}`)?.classList.add("hidden");
+  });
 
-  document.getElementById(`view-${viewName}`).classList.remove("hidden");
+  document.getElementById(`view-${viewName}`)?.classList.remove("hidden");
   renderSessionUI();
 
   if (viewName === "admin") {
     loadAdminData();
+  } else if (viewName === "points") {
+    renderPointsViewTickets();
+  } else if (viewName === "orders") {
+    renderOrdersView();
   }
 
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -562,14 +718,14 @@ function openRedeemModal(rewardName, cost) {
 
   pendingRedeem = { rewardName, cost };
 
-  document.getElementById("redeem-modal-title").textContent = "Confirmar Canje y Envío";
+  document.getElementById("redeem-modal-title").textContent = "Confirmar Solicitud de Recompensa";
   document.getElementById("redeem-modal-reward-info").textContent =
     `${rewardName} (${cost.toLocaleString()} pts)`;
   document.getElementById("redeem-cost-label").textContent = `${cost.toLocaleString()} pts`;
   document.getElementById("redeem-after-label").textContent =
     `${(available - cost).toLocaleString()} pts`;
 
-  document.getElementById("redeem-address").value = "";
+  document.getElementById("redeem-address").value = currentUser.address || "";
   document.getElementById("redeem-zip").value = "";
   document.getElementById("redeem-phone").value = currentUser.whatsapp || "";
   document.getElementById("redeem-notes").value = "";
@@ -597,6 +753,85 @@ function closeRedeemModal() {
   syncBodyScrollLock();
 }
 
+function applyTicketsSnapshot(rows) {
+  if (!currentUser) return;
+  rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  window.__currentUserTickets = rows;
+  writeLocalTickets(currentUser.id, rows);
+
+  const badgeEl = document.getElementById("btn-tickets-badge");
+  const ticketsCountEl = document.getElementById("dash-tickets-count");
+  if (badgeEl) badgeEl.textContent = String(rows.length);
+  if (ticketsCountEl) ticketsCountEl.textContent = String(rows.length);
+
+  renderTicketsModalList(rows);
+  renderPointsViewTickets();
+}
+
+function applyMovementsSnapshot(rows) {
+  if (!currentUser) return;
+  rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  window.__currentUserMovements = rows;
+  writeLocalMovements(currentUser.id, rows);
+
+  const earnedCount = rows.filter((r) => Number(r.pointsDelta || 0) >= 0).length;
+  const spentCount = rows.filter((r) => Number(r.pointsDelta || 0) < 0).length;
+  const ticketsEl = document.getElementById("dash-tickets-count");
+  const redeemsEl = document.getElementById("dash-redeems-count");
+  if (ticketsEl && (!window.__currentUserTickets || !window.__currentUserTickets.length)) {
+    ticketsEl.textContent = String(earnedCount);
+  }
+  if (redeemsEl) redeemsEl.textContent = String(spentCount);
+
+  renderFilteredMovements(rows);
+}
+
+async function deleteParticipantTicket(ticket) {
+  if (!currentUser || !ticket) return;
+
+  const targetUserId = currentUser.id;
+  const pts = Number(ticket.pointsEarned || 0);
+  const shouldRevertPts = ticket.pointsCredited !== false && pts > 0;
+
+  const currentTickets = window.__currentUserTickets || readLocalTickets(targetUserId);
+  const filteredTickets = currentTickets.filter((item) =>
+    !(
+      (item.id && ticket.id && item.id === ticket.id) ||
+      (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
+    )
+  );
+  applyTicketsSnapshot(filteredTickets);
+
+  const currentMoves = window.__currentUserMovements || readLocalMovements(targetUserId);
+  const filteredMoves = currentMoves.filter((mv) =>
+    !(
+      (mv.refId && ticket.id && mv.refId === ticket.id) ||
+      (mv.ts && ticket.ts && Math.abs(Number(mv.ts) - Number(ticket.ts)) < 1500 && Number(mv.pointsDelta) === pts)
+    )
+  );
+  applyMovementsSnapshot(filteredMoves);
+
+  if (shouldRevertPts) {
+    await adjustUserPoints(targetUserId, -pts);
+  }
+
+  if (db) {
+    try {
+      if (ticket.id && !String(ticket.id).startsWith("local_")) {
+        await deleteDoc(doc(db, "tickets", ticket.id));
+        const mvSnap = await getDocs(query(collection(db, "movements"), where("refId", "==", ticket.id)));
+        for (const d of mvSnap.docs) {
+          await deleteDoc(d.ref);
+        }
+      }
+    } catch (e) {
+      console.warn("Error eliminando ticket en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Ticket "${ticket.product}" eliminado.`);
+}
+
 function renderTicketsModalList(tickets) {
   const container = document.getElementById("tickets-modal-list");
   if (!container) return;
@@ -610,20 +845,24 @@ function renderTicketsModalList(tickets) {
   tickets.forEach((tk, index) => {
     const item = document.createElement("div");
     item.className = "ticket-item-card";
-    const folioText = tk.folio ? `Folio: ${tk.folio}` : `Ticket #${tickets.length - index}`;
+    const noteText = tk.note ? `Nota: ${tk.note}` : `Ticket #${tickets.length - index}`;
     const dateText = tk.purchaseDate || formatDateShort(tk.ts);
     const hasPhoto = Boolean(tk.photoDataUrl);
     const statusLabel = tk.verified ? "Verificado" : "Registrado";
+    const totalLabel = tk.totalAmount ? ` &bull; Importe: ${formatMoneyMXN(tk.totalAmount)}` : "";
 
     item.innerHTML = `
       <div class="ticket-item-main">
         <strong>${tk.product} &times; ${tk.quantity}</strong>
-        <div class="ticket-item-meta">PDV: ${tk.pdv} &bull; ${folioText} &bull; ${statusLabel}</div>
+        <div class="ticket-item-meta">PDV: ${tk.pdv} &bull; ${noteText} &bull; ${statusLabel}${totalLabel}</div>
         <div class="ticket-item-meta">${dateText ? `Fecha: ${dateText} &bull; ` : ""}Archivo: ${tk.ticketFileName || "Sin adjunto"}</div>
       </div>
       <div class="ticket-item-pts">
         <span>+${Number(tk.pointsEarned || 0).toLocaleString()} pts</span>
-        ${hasPhoto ? '<button type="button" class="btn-view-photo js-open-ticket-photo">Ver foto</button>' : "<small>Sin foto</small>"}
+        <div class="ticket-item-actions">
+          ${hasPhoto ? '<button type="button" class="btn-view-photo js-open-ticket-photo">Ver foto</button>' : ""}
+          <button type="button" class="btn btn-danger-outline btn-sm js-delete-modal-ticket">Eliminar</button>
+        </div>
       </div>
     `;
 
@@ -638,8 +877,214 @@ function renderTicketsModalList(tickets) {
       });
     }
 
+    item.querySelector(".js-delete-modal-ticket")?.addEventListener("click", () => {
+      deleteParticipantTicket(tk);
+    });
+
     container.appendChild(item);
   });
+}
+
+function renderPointsViewTickets() {
+  const container = document.getElementById("points-tickets-list");
+  if (!container || !currentUser) return;
+
+  const fromDate = document.getElementById("filter-date-from")?.value || "";
+  const toDate = document.getElementById("filter-date-to")?.value || "";
+  const allTickets = window.__currentUserTickets || readLocalTickets(currentUser.id);
+
+  const filtered = allTickets.filter((tk) => {
+    const tkDate = tk.purchaseDate || new Date(tk.ts || Date.now()).toISOString().split("T")[0];
+    if (fromDate && tkDate < fromDate) return false;
+    if (toDate && tkDate > toDate) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    container.innerHTML = '<p class="empty-modal-msg">No se encontraron tickets en el rango seleccionado.</p>';
+    return;
+  }
+
+  container.innerHTML = "";
+  filtered.forEach((tk) => {
+    const dateStr = tk.purchaseDate || formatDateShort(tk.ts);
+    const hasPhoto = Boolean(tk.photoDataUrl);
+    const card = document.createElement("div");
+    card.className = "admin-record-card";
+
+    card.innerHTML = `
+      <div class="admin-record-main">
+        <strong>${tk.product} &times; ${tk.quantity} (+${Number(tk.pointsEarned || 0).toLocaleString()} pts)</strong>
+        <div class="admin-record-meta">Fecha: ${dateStr} &bull; PDV: ${tk.pdv} &bull; Importe: ${formatMoneyMXN(tk.totalAmount || 0)}</div>
+        <div class="admin-record-meta">${tk.note ? `Nota de venta: ${tk.note}` : "Sin nota adicional"}</div>
+        <span class="status-badge ${tk.verified ? "status-verified" : "status-pending"}">
+          ${tk.verified ? "Verificado" : "Registrado"}
+        </span>
+      </div>
+      <div class="admin-record-actions">
+        ${hasPhoto ? '<button type="button" class="btn-view-photo js-pts-tk-photo">Ver foto</button>' : ""}
+        <button type="button" class="btn btn-danger-outline btn-sm js-pts-tk-delete">Eliminar</button>
+      </div>
+    `;
+
+    if (hasPhoto) {
+      card.querySelector(".js-pts-tk-photo")?.addEventListener("click", () => {
+        openPhotoModal({
+          title: `${tk.product} (x${tk.quantity})`,
+          meta: `PDV: ${tk.pdv} • Fecha: ${dateStr}`,
+          fileName: tk.ticketFileName,
+          photoUrl: tk.photoDataUrl
+        });
+      });
+    }
+
+    card.querySelector(".js-pts-tk-delete")?.addEventListener("click", () => deleteParticipantTicket(tk));
+
+    container.appendChild(card);
+  });
+}
+
+function renderOrdersView() {
+  const container = document.getElementById("orders-list");
+  const countEl = document.getElementById("orders-count-total");
+  if (!container || !currentUser) return;
+
+  const orders = window.__currentUserRedeems || readLocalRedeems(currentUser.id);
+  if (countEl) countEl.textContent = String(orders.length);
+
+  if (!orders.length) {
+    container.innerHTML = '<p class="empty-modal-msg">Aún no has solicitado recompensas.</p>';
+    return;
+  }
+
+  container.innerHTML = "";
+  orders.forEach((rd) => {
+    const dateStr = formatDateShort(rd.ts);
+    const isVer = Boolean(rd.verified);
+    const card = document.createElement("div");
+    card.className = "admin-record-card";
+
+    card.innerHTML = `
+      <div class="admin-record-main">
+        <strong>${rd.rewardName} (-${Number(rd.pointsSpent || 0).toLocaleString()} pts)</strong>
+        <div class="admin-record-meta">Fecha de solicitud: ${dateStr} &bull; Tel: ${rd.deliveryPhone || rd.whatsapp || "N/A"}</div>
+        <div class="admin-record-meta">Dirección de envío: ${rd.shippingAddress || "Dirección principal"}, CP ${rd.postalCode || "N/A"}${rd.notes ? ` &bull; ${rd.notes}` : ""}</div>
+      </div>
+      <div class="admin-record-actions">
+        <span class="status-badge ${isVer ? "status-verified" : "status-pending"}">
+          ${isVer ? "Verificado / En envío" : "Solicitado"}
+        </span>
+      </div>
+    `;
+
+    container.appendChild(card);
+  });
+}
+
+function startRealtimeParticipantSync(userId) {
+  stopRealtimeSync();
+  if (!db || !userId) return;
+
+  const unsubProfile = onSnapshot(
+    doc(db, "participants", userId),
+    (snap) => {
+      if (!snap.exists() || !currentUser || currentUser.id !== userId) return;
+      const data = snap.data();
+      currentUser = {
+        ...currentUser,
+        ...data,
+        id: userId,
+        points: Number(data.points ?? currentUser.points ?? 0),
+        level: data.level || calculateLevel(Number(data.points ?? currentUser.points ?? 0))
+      };
+      saveLocalUser(currentUser);
+      renderSessionUI();
+    },
+    (err) => console.warn("Sync perfil omitido:", err?.code || err)
+  );
+
+  const unsubTickets = onSnapshot(
+    query(collection(db, "tickets"), where("userId", "==", userId)),
+    (snap) => {
+      if (!currentUser || currentUser.id !== userId) return;
+      const localRows = readLocalTickets(userId);
+      const localById = new Map(localRows.map((r) => [r.id, r]));
+      const localByTs = new Map(localRows.map((r) => [r.ts, r]));
+
+      const cloudRows = snap.docs.map((d) => {
+        const data = d.data();
+        const ts = data.createdAt?.toMillis?.() || data.ts || 0;
+        const matched = localById.get(d.id) || localByTs.get(ts) || localRows.find(
+          (lr) => lr.product === data.product && lr.pdv === data.pdv && Number(lr.pointsEarned) === Number(data.pointsEarned)
+        );
+        return {
+          ...matched,
+          ...data,
+          id: d.id,
+          photoDataUrl: data.photoDataUrl || matched?.photoDataUrl || "",
+          ts
+        };
+      });
+
+      const localOnly = localRows.filter((lr) => String(lr.id || "").startsWith("local_"));
+      applyTicketsSnapshot([...cloudRows, ...localOnly]);
+    },
+    (err) => console.warn("Sync tickets omitido:", err?.code || err)
+  );
+
+  const unsubMovements = onSnapshot(
+    query(collection(db, "movements"), where("userId", "==", userId)),
+    (snap) => {
+      if (!currentUser || currentUser.id !== userId) return;
+      const localRows = readLocalMovements(userId);
+      const localById = new Map(localRows.map((r) => [r.id, r]));
+      const localByTs = new Map(localRows.map((r) => [r.ts, r]));
+
+      const cloudRows = snap.docs.map((d) => {
+        const data = d.data();
+        const ts = data.createdAt?.toMillis?.() || data.ts || 0;
+        const matched = localById.get(d.id) || localByTs.get(ts) || localRows.find(
+          (lr) => lr.title === data.title && Number(lr.pointsDelta) === Number(data.pointsDelta)
+        );
+        return {
+          ...matched,
+          ...data,
+          id: d.id,
+          photoDataUrl: data.photoDataUrl || matched?.photoDataUrl || "",
+          ticketFileName: data.ticketFileName || matched?.ticketFileName || "",
+          ts
+        };
+      });
+
+      const localOnly = localRows.filter((lr) => String(lr.id || "").startsWith("local_"));
+      applyMovementsSnapshot([...cloudRows, ...localOnly]);
+    },
+    (err) => console.warn("Sync movimientos omitido:", err?.code || err)
+  );
+
+  const unsubRedeems = onSnapshot(
+    query(collection(db, "redemptions"), where("userId", "==", userId)),
+    (snap) => {
+      if (!currentUser || currentUser.id !== userId) return;
+      const localRows = readLocalRedeems(userId);
+      const cloudRows = snap.docs.map((d) => {
+        const data = d.data();
+        return {
+          ...data,
+          id: d.id,
+          ts: data.createdAt?.toMillis?.() || data.ts || 0
+        };
+      });
+      const localOnly = localRows.filter((lr) => String(lr.id || "").startsWith("local_"));
+      const merged = [...cloudRows, ...localOnly].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      window.__currentUserRedeems = merged;
+      writeLocalRedeems(userId, merged);
+      renderOrdersView();
+    },
+    (err) => console.warn("Sync pedidos omitido:", err?.code || err)
+  );
+
+  realtimeUnsubs.push(unsubProfile, unsubTickets, unsubMovements, unsubRedeems);
 }
 
 async function resolveCloudProfile(userId, fallbackProfile) {
@@ -663,11 +1108,19 @@ async function enterSessionWithData(existingData, payload) {
   currentUser = {
     ...existingData,
     ...payload,
+    address: existingData?.address || payload.address || "",
     profile: cloudProfile
   };
   saveLocalUser(currentUser);
   persistActiveSession(currentUser);
   setTicketDateDefault();
+  updateTicketAutoTotals();
+
+  applyTicketsSnapshot(readLocalTickets(currentUser.id));
+  applyMovementsSnapshot(readLocalMovements(currentUser.id));
+  window.__currentUserRedeems = readLocalRedeems(currentUser.id);
+  renderOrdersView();
+  startRealtimeParticipantSync(currentUser.id);
 
   if (isAdminUser(currentUser)) {
     showView("admin");
@@ -686,6 +1139,7 @@ async function handleAuthFormSubmit(e) {
   const email = document.getElementById("input-email").value.trim().toLowerCase();
   const password = document.getElementById("input-password").value;
   const whatsapp = document.getElementById("input-whatsapp").value.trim();
+  const address = document.getElementById("input-address").value.trim();
 
   if (!email || !email.includes("@")) {
     showToast("Ingresa un correo electrónico válido.");
@@ -733,6 +1187,7 @@ async function handleAuthFormSubmit(e) {
         name,
         email,
         whatsapp,
+        address: address || existingData.address || "",
         password,
         profile: assignedProfile,
         provider: "email_password",
@@ -782,6 +1237,7 @@ async function handleAuthFormSubmit(e) {
       name: resolvedName,
       email,
       whatsapp: resolvedWhatsapp,
+      address: existingData.address || "",
       password: existingData.password || password,
       profile: assignedProfile,
       provider: existingData.provider || "email_password",
@@ -937,12 +1393,14 @@ async function handleGoogleAuth() {
 
     const existingPoints = Number(existingData.points || 0);
     const inputWa = document.getElementById("input-whatsapp").value.trim();
+    const inputAddr = document.getElementById("input-address").value.trim();
 
     const sessionPayload = {
       id: userId,
       name: document.getElementById("input-name").value.trim() || existingData.name || fbUser.displayName || cleanEmail.split("@")[0],
       email: cleanEmail,
       whatsapp: existingData.whatsapp || inputWa || fbUser.phoneNumber || "",
+      address: existingData.address || inputAddr || "",
       profile: existingData.profile || DEFAULT_PROFILE,
       provider: "google",
       points: existingPoints,
@@ -982,6 +1440,7 @@ async function handleGoogleAuth() {
 }
 
 function handleLogout() {
+  stopRealtimeSync();
   closeRedeemModal();
   closePhotoModal();
   closeTicketsModal();
@@ -999,22 +1458,23 @@ async function handleTicketSubmit(e) {
 
   const btn = document.getElementById("btn-save-ticket");
   const pdv = document.getElementById("ticket-pdv").value.trim();
-  const select = document.getElementById("ticket-product");
-  const ptsPerUnit = parseInt(select.value, 10);
-  const productLabel = select.options[select.selectedIndex].text.split(" (")[0];
-  const qty = parseInt(document.getElementById("ticket-qty").value, 10) || 0;
-  const folio = document.getElementById("ticket-folio").value.trim();
+  const note = document.getElementById("ticket-note").value.trim();
   const ticketDate = document.getElementById("ticket-date").value;
   const fileInput = document.getElementById("ticket-file");
   const rawFile = fileInput.files?.[0];
   const fileName = rawFile ? rawFile.name : "sin foto";
+  const { items, totalAmount, totalPoints, totalQty } = collectTicketLineItems();
 
   if (!pdv) {
     showToast("Ingresa el punto de venta (PDV).");
     return;
   }
-  if (qty < 1 || qty > 50) {
-    showToast("La cantidad debe ser entre 1 y 50.");
+  if (!ticketDate) {
+    showToast("Selecciona la fecha de compra.");
+    return;
+  }
+  if (totalQty < 1 || totalQty > 50 || totalPoints <= 0) {
+    showToast("Verifica la cantidad y los productos comprados.");
     return;
   }
 
@@ -1026,15 +1486,23 @@ async function handleTicketSubmit(e) {
       photoDataUrl = await compressImageFile(rawFile);
     }
 
-    const earned = ptsPerUnit * qty;
-    const newPoints = Number(currentUser.points || 0) + earned;
+    const summaryTitle = items.length === 1
+      ? `${items[0].product} (x${items[0].quantity})`
+      : `${items.length} productos (${totalQty} uds)`;
+    const mainProductLabel = items.length === 1
+      ? items[0].product
+      : items.map((i) => `${i.product} x${i.quantity}`).join(", ");
+
+    const newPoints = Number(currentUser.points || 0) + totalPoints;
     const newLevel = calculateLevel(newPoints);
     const nowTs = Date.now();
     const recordId = `tk_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
+
     const extraParts = [
       `PDV: ${pdv}`,
-      folio ? `Folio: ${folio}` : "",
-      ticketDate ? `Fecha: ${ticketDate}` : formatDateShort(nowTs),
+      `Fecha: ${ticketDate}`,
+      `Total: ${formatMoneyMXN(totalAmount)}`,
+      note ? `Nota: ${note}` : "",
       fileName !== "sin foto" ? fileName : ""
     ].filter(Boolean);
 
@@ -1046,11 +1514,13 @@ async function handleTicketSubmit(e) {
       whatsapp: currentUser.whatsapp || "",
       profile: currentUser.profile || DEFAULT_PROFILE,
       pdv,
-      product: productLabel,
-      quantity: qty,
-      folio,
-      purchaseDate: ticketDate || "",
-      pointsEarned: earned,
+      note,
+      product: mainProductLabel,
+      quantity: totalQty,
+      items,
+      totalAmount,
+      purchaseDate: ticketDate,
+      pointsEarned: totalPoints,
       ticketFileName: fileName,
       photoDataUrl,
       verified: false,
@@ -1063,9 +1533,9 @@ async function handleTicketSubmit(e) {
       refId: recordId,
       userId: currentUser.id,
       type: "earned",
-      title: `${productLabel} (x${qty})`,
+      title: summaryTitle,
       subtitle: extraParts.join(" • "),
-      pointsDelta: earned,
+      pointsDelta: totalPoints,
       ticketFileName: fileName !== "sin foto" ? fileName : "",
       photoDataUrl,
       ts: nowTs
@@ -1076,6 +1546,17 @@ async function handleTicketSubmit(e) {
     currentUser.points = newPoints;
     currentUser.level = newLevel;
     saveLocalUser(currentUser);
+
+    applyTicketsSnapshot([ticketRecord, ...(window.__currentUserTickets || [])]);
+    applyMovementsSnapshot([movementRecord, ...(window.__currentUserMovements || [])]);
+    renderSessionUI();
+
+    document.getElementById("ticket-pdv").value = "";
+    document.getElementById("ticket-note").value = "";
+    clearTicketPhoto();
+    resetTicketFormItems();
+    setTicketDateDefault();
+    showToast(`Ticket guardado (${formatMoneyMXN(totalAmount)}): +${totalPoints.toLocaleString()} pts.`);
 
     if (db) {
       try {
@@ -1101,16 +1582,6 @@ async function handleTicketSubmit(e) {
         console.warn("Ticket guardado localmente, pendiente en nube:", cloudErr?.code || cloudErr);
       }
     }
-
-    document.getElementById("ticket-pdv").value = "";
-    document.getElementById("ticket-qty").value = "1";
-    document.getElementById("ticket-folio").value = "";
-    clearTicketPhoto();
-    setTicketDateDefault();
-
-    renderSessionUI();
-    await Promise.all([loadMovements(), loadTickets()]);
-    showToast(`Ticket guardado: +${earned.toLocaleString()} pts.`);
   } catch (err) {
     console.error(err);
     showToast("Error al guardar el ticket.");
@@ -1137,7 +1608,7 @@ async function handleRedeemSubmit(e) {
     return;
   }
   if (!address || address.length < 6) {
-    showToast("Ingresa la dirección completa de envío.");
+    showToast("Ingresa la dirección principal de envío.");
     return;
   }
   if (!zip || normalizePhone(zip).length < 4) {
@@ -1185,15 +1656,21 @@ async function handleRedeemSubmit(e) {
       notifyTarget,
       verified: false,
       pointsDeducted: true,
-      notificationStatus: "Aviso registrado",
+      notificationStatus: "Solicitado",
       ts: nowTs
     };
 
+    currentUser.address = address;
     saveLocalMovement(currentUser.id, movementRecord);
     saveLocalRedeem(currentUser.id, redemptionRecord);
     currentUser.points = newPoints;
     currentUser.level = newLevel;
     saveLocalUser(currentUser);
+
+    window.__currentUserRedeems = [redemptionRecord, ...(window.__currentUserRedeems || [])];
+    applyMovementsSnapshot([movementRecord, ...(window.__currentUserMovements || [])]);
+    renderSessionUI();
+    renderOrdersView();
 
     if (db) {
       try {
@@ -1208,6 +1685,7 @@ async function handleRedeemSubmit(e) {
         });
 
         await updateDoc(doc(db, "participants", currentUser.id), {
+          address,
           points: newPoints,
           level: newLevel,
           updatedAt: serverTimestamp()
@@ -1217,18 +1695,15 @@ async function handleRedeemSubmit(e) {
       }
     }
 
-    renderSessionUI();
-    await loadMovements();
-
     const firstName = (currentUser.name || currentUser.email || "Usuario").split(" ")[0];
     const alertBox = document.getElementById("redeem-alert-box");
     const congratsTitle = document.getElementById("redeem-congrats-title");
     const alertText = document.getElementById("redeem-alert-text");
     const waLink = document.getElementById("redeem-wa-link");
 
-    congratsTitle.textContent = `¡Felicidades, ${firstName}! Canje completado`;
+    congratsTitle.textContent = `¡Felicidades, ${firstName}! Solicitud confirmada`;
     alertText.textContent =
-      `Tu premio "${rewardName}" quedó registrado con aviso de envío a: ${address}, CP ${zip} (Tel: ${phone}).`;
+      `Tu recompensa "${rewardName}" quedó registrada y se descontaron ${cost.toLocaleString()} pts. Dirección de envío: ${address}, CP ${zip}.`;
     alertBox.classList.remove("hidden");
     confirmBtn.classList.add("hidden");
 
@@ -1251,7 +1726,7 @@ async function handleRedeemSubmit(e) {
     }
 
     triggerConfetti();
-    showToast(`¡Felicidades! Canje confirmado: ${rewardName}.`);
+    showToast(`Solicitud confirmada: ${rewardName}.`);
   } catch (err) {
     console.error(err);
     showToast("Error al procesar el canje.");
@@ -1350,7 +1825,7 @@ async function verifyRedeemAdmin(redeem) {
   const localList = readLocalRedeems(targetUserId);
   const updatedLocal = localList.map((item) =>
     (item.id && redeem.id && item.id === redeem.id) || (item.ts && redeem.ts && item.ts === redeem.ts && item.rewardName === redeem.rewardName)
-      ? { ...item, verified: true, notificationStatus: "Verificado y en proceso" }
+      ? { ...item, verified: true, notificationStatus: "Verificado / En envío" }
       : item
   );
   writeLocalRedeems(targetUserId, updatedLocal);
@@ -1359,7 +1834,7 @@ async function verifyRedeemAdmin(redeem) {
     try {
       await updateDoc(doc(db, "redemptions", redeem.id), {
         verified: true,
-        notificationStatus: "Verificado y en proceso",
+        notificationStatus: "Verificado / En envío",
         verifiedBy: currentUser.email,
         verifiedAt: serverTimestamp()
       });
@@ -1436,8 +1911,8 @@ function renderAdminTickets(tickets) {
     card.innerHTML = `
       <div class="admin-record-main">
         <strong>${tk.product} &times; ${tk.quantity} (+${Number(tk.pointsEarned || 0).toLocaleString()} pts)</strong>
-        <div class="admin-record-meta">Usuario: ${tk.userName || tk.email || tk.userId} &bull; PDV: ${tk.pdv}${dateStr ? ` &bull; ${dateStr}` : ""}</div>
-        <div class="admin-record-meta">Folio: ${tk.folio || "N/A"} &bull; Archivo: ${tk.ticketFileName || "Sin foto"}</div>
+        <div class="admin-record-meta">Usuario: ${tk.userName || tk.email || tk.userId} &bull; PDV: ${tk.pdv}${dateStr ? ` &bull; ${dateStr}` : ""} &bull; Total: ${formatMoneyMXN(tk.totalAmount || 0)}</div>
+        <div class="admin-record-meta">${tk.note ? `Nota: ${tk.note} &bull; ` : ""}Archivo: ${tk.ticketFileName || "Sin foto"}</div>
         <span class="status-badge ${isVer ? "status-verified" : "status-pending"}">
           ${isVer ? "Verificado" : "Pendiente de verificar"}
         </span>
@@ -1490,7 +1965,7 @@ function renderAdminRedeems(redeems) {
         <div class="admin-record-meta">Usuario: ${rd.userName || rd.email || rd.userId} &bull; Tel: ${rd.deliveryPhone || rd.whatsapp || "N/A"}</div>
         <div class="admin-record-meta">Envío: ${rd.shippingAddress || "Sin dirección"}, CP ${rd.postalCode || "N/A"}${rd.notes ? ` &bull; ${rd.notes}` : ""}</div>
         <span class="status-badge ${isVer ? "status-verified" : "status-pending"}">
-          ${isVer ? "Verificado" : "Pendiente"}
+          ${isVer ? "Verificado / En envío" : "Solicitado"}
         </span>
       </div>
       <div class="admin-record-actions">
@@ -1529,6 +2004,7 @@ function renderAdminUsers(usersList) {
       <div class="admin-record-main">
         <strong>${u.name || u.email || u.id} &bull; ${Number(u.points || 0).toLocaleString()} pts (${u.level || calculateLevel(Number(u.points || 0))})</strong>
         <div class="admin-record-meta">Correo: ${u.email || "N/A"} &bull; WhatsApp: ${u.whatsapp || "N/A"}</div>
+        <div class="admin-record-meta">Dirección principal: ${u.address || "No registrada"}</div>
         <span class="status-badge ${profileLabel === "ADMIN" ? "status-verified" : "status-pending"}">
           Perfil: ${profileLabel}
         </span>
@@ -1674,6 +2150,7 @@ async function loadTickets() {
           (lr) => lr.product === data.product && lr.pdv === data.pdv && Number(lr.pointsEarned) === Number(data.pointsEarned)
         );
         cloudRows.push({
+          ...matchedLocal,
           ...data,
           id: d.id,
           photoDataUrl: data.photoDataUrl || matchedLocal?.photoDataUrl || "",
@@ -1681,27 +2158,22 @@ async function loadTickets() {
         });
       });
 
-      if (cloudRows.length > rows.length) {
-        rows = cloudRows;
-      }
+      const localOnly = localRows.filter((lr) => String(lr.id || "").startsWith("local_"));
+      rows = [...cloudRows, ...localOnly];
     } catch (err) {
       console.warn("Usando tickets locales:", err?.code || err);
     }
   }
 
-  rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-  window.__currentUserTickets = rows;
-
-  const badgeEl = document.getElementById("btn-tickets-badge");
-  if (badgeEl) badgeEl.textContent = String(rows.length);
-
-  renderTicketsModalList(rows);
+  applyTicketsSnapshot(rows);
 }
 
 async function loadMovements() {
   if (!currentUser) return;
   const list = document.getElementById("history-list");
-  list.innerHTML = '<li class="empty-item">Cargando...</li>';
+  if (!window.__currentUserMovements?.length) {
+    list.innerHTML = '<li class="empty-item">Cargando...</li>';
+  }
 
   const localRows = readLocalMovements(currentUser.id);
   const localByTs = new Map(localRows.map((r) => [r.ts, r]));
@@ -1719,6 +2191,7 @@ async function loadMovements() {
           (lr) => lr.title === data.title && Number(lr.pointsDelta) === Number(data.pointsDelta)
         );
         cloudRows.push({
+          ...matchedLocal,
           ...data,
           id: d.id,
           photoDataUrl: data.photoDataUrl || matchedLocal?.photoDataUrl || "",
@@ -1727,25 +2200,14 @@ async function loadMovements() {
         });
       });
 
-      if (cloudRows.length > rows.length) {
-        rows = cloudRows;
-      }
+      const localOnly = localRows.filter((lr) => String(lr.id || "").startsWith("local_"));
+      rows = [...cloudRows, ...localOnly];
     } catch (err) {
       console.warn("Usando movimientos locales:", err?.code || err);
     }
   }
 
-  rows.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-  window.__currentUserMovements = rows;
-
-  const earnedCount = rows.filter((r) => Number(r.pointsDelta || 0) >= 0).length;
-  const spentCount = rows.filter((r) => Number(r.pointsDelta || 0) < 0).length;
-  const ticketsEl = document.getElementById("dash-tickets-count");
-  const redeemsEl = document.getElementById("dash-redeems-count");
-  if (ticketsEl) ticketsEl.textContent = String(earnedCount);
-  if (redeemsEl) redeemsEl.textContent = String(spentCount);
-
-  renderFilteredMovements(rows);
+  applyMovementsSnapshot(rows);
 }
 
 function updateCatalogCards(pts) {
@@ -1759,11 +2221,11 @@ function updateCatalogCards(pts) {
       btn.disabled = false;
       btn.classList.toggle("btn-outline", !canAfford);
       btn.classList.toggle("btn-primary", canAfford);
-      btn.textContent = canAfford ? "Canjear" : "Ver / Canjear";
+      btn.textContent = canAfford ? "Continuar" : "Ver detalle";
     }
     if (note) {
       if (canAfford) {
-        note.textContent = "Disponible para canjear ahora";
+        note.textContent = "Puntos suficientes • Listo para continuar";
         note.classList.add("can-redeem");
       } else {
         note.textContent = `Te faltan ${(cost - pts).toLocaleString()} pts`;
@@ -1786,7 +2248,7 @@ function renderSessionUI() {
   const firstName = (currentUser.name || "Usuario").split(" ")[0];
   const pts = Number(currentUser.points || 0);
   const lvl = calculateLevel(pts);
-  const nextGoal = pts < 4000 ? 4000 : pts < 10000 ? 10000 : 15000;
+  const nextGoal = pts < 2500 ? 2500 : pts < 4000 ? 4000 : pts < 10000 ? 10000 : 15000;
   const pct = Math.min(100, Math.round((pts / nextGoal) * 100));
 
   document.getElementById("admin-greeting").textContent = `Centro de Vigilancia • ${firstName}`;
@@ -1803,6 +2265,27 @@ function renderSessionUI() {
   document.getElementById("dash-progress-label").textContent =
     `${pts.toLocaleString()} / ${nextGoal.toLocaleString()} pts (${pct}%)`;
   document.getElementById("dash-points-bar").style.width = `${pct}%`;
+
+  const ptsViewTotal = document.getElementById("points-view-total");
+  const ptsViewLevel = document.getElementById("points-view-level");
+  const ptsViewGoal = document.getElementById("points-view-goal-label");
+  const ptsViewBar = document.getElementById("points-view-bar");
+
+  if (ptsViewTotal) ptsViewTotal.textContent = `${pts.toLocaleString()} pts`;
+  if (ptsViewLevel) ptsViewLevel.textContent = lvl;
+  if (ptsViewBar) ptsViewBar.style.width = `${pct}%`;
+
+  if (ptsViewGoal) {
+    if (pts < 2500) {
+      ptsViewGoal.textContent = `Te faltan ${(2500 - pts).toLocaleString()} pts para Kit Desayuno Nutella (2,500 pts)`;
+    } else if (pts < 5500) {
+      ptsViewGoal.textContent = `Te faltan ${(5500 - pts).toLocaleString()} pts para Tarjeta de Regalo $500 MXN (5,500 pts)`;
+    } else if (pts < 15000) {
+      ptsViewGoal.textContent = `Te faltan ${(15000 - pts).toLocaleString()} pts para Escapada Familiar 4D / 3N (15,000 pts)`;
+    } else {
+      ptsViewGoal.textContent = "¡Ya alcanzaste el nivel de recompensas top!";
+    }
+  }
 
   updateCatalogCards(pts);
 }
@@ -1832,8 +2315,20 @@ function bindEvents() {
   document.getElementById("recovery-form").addEventListener("submit", handleRecoverySubmit);
 
   document.getElementById("nav-btn-dashboard").addEventListener("click", () => showView("dashboard"));
+  document.getElementById("nav-btn-points").addEventListener("click", () => showView("points"));
   document.getElementById("nav-btn-catalog").addEventListener("click", () => showView("catalog"));
+  document.getElementById("nav-btn-orders").addEventListener("click", () => showView("orders"));
   document.getElementById("nav-btn-logout-user").addEventListener("click", handleLogout);
+
+  document.getElementById("btn-go-points-from-dash")?.addEventListener("click", () => showView("points"));
+  document.getElementById("btn-points-go-catalog")?.addEventListener("click", () => showView("catalog"));
+
+  document.getElementById("btn-apply-date-filter")?.addEventListener("click", renderPointsViewTickets);
+  document.getElementById("btn-clear-date-filter")?.addEventListener("click", () => {
+    document.getElementById("filter-date-from").value = "";
+    document.getElementById("filter-date-to").value = "";
+    renderPointsViewTickets();
+  });
 
   document.getElementById("nav-btn-admin-home").addEventListener("click", () => showView("admin"));
   document.getElementById("nav-btn-admin-preview-user").addEventListener("click", async () => {
@@ -1893,6 +2388,11 @@ function bindEvents() {
   });
   document.getElementById("ticket-file").addEventListener("change", handleTicketFileChange);
   document.getElementById("btn-clear-ticket-img").addEventListener("click", clearTicketPhoto);
+  document.getElementById("btn-add-product-row")?.addEventListener("click", addProductLineRow);
+  document.querySelectorAll("#ticket-items-container select, #ticket-items-container input").forEach((el) => {
+    el.addEventListener("input", updateTicketAutoTotals);
+    el.addEventListener("change", updateTicketAutoTotals);
+  });
   document.getElementById("ticket-form").addEventListener("submit", handleTicketSubmit);
 
   document.querySelectorAll(".filter-pill:not(.admin-tab-btn)").forEach((pill) => {
@@ -1935,6 +2435,7 @@ async function restoreSessionIfAny() {
 async function initApp() {
   bindEvents();
   setTicketDateDefault();
+  updateTicketAutoTotals();
   const restored = await restoreSessionIfAny();
   if (!restored) {
     setAuthMode("login");
