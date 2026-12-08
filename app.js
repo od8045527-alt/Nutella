@@ -581,7 +581,7 @@ function showView(viewName) {
   renderSessionUI();
 
   if (viewName === "admin") {
-    loadAdminData();
+    renderAdminDashboard();
   } else if (viewName === "points") {
     renderPointsViewTickets();
   } else if (viewName === "orders") {
@@ -789,27 +789,40 @@ function applyMovementsSnapshot(rows) {
 async function deleteParticipantTicket(ticket) {
   if (!currentUser || !ticket) return;
 
-  const targetUserId = currentUser.id;
+  const targetUserId = ticket.userId || currentUser.id;
   const pts = Number(ticket.pointsEarned || 0);
   const shouldRevertPts = ticket.pointsCredited !== false && pts > 0;
 
-  const currentTickets = window.__currentUserTickets || readLocalTickets(targetUserId);
-  const filteredTickets = currentTickets.filter((item) =>
-    !(
-      (item.id && ticket.id && item.id === ticket.id) ||
-      (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
-    )
-  );
-  applyTicketsSnapshot(filteredTickets);
+  if (targetUserId === currentUser.id) {
+    const currentTickets = window.__currentUserTickets || readLocalTickets(targetUserId);
+    const filteredTickets = currentTickets.filter((item) =>
+      !(
+        (item.id && ticket.id && item.id === ticket.id) ||
+        (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
+      )
+    );
+    applyTicketsSnapshot(filteredTickets);
 
-  const currentMoves = window.__currentUserMovements || readLocalMovements(targetUserId);
-  const filteredMoves = currentMoves.filter((mv) =>
-    !(
-      (mv.refId && ticket.id && mv.refId === ticket.id) ||
-      (mv.ts && ticket.ts && Math.abs(Number(mv.ts) - Number(ticket.ts)) < 1500 && Number(mv.pointsDelta) === pts)
-    )
-  );
-  applyMovementsSnapshot(filteredMoves);
+    const currentMoves = window.__currentUserMovements || readLocalMovements(targetUserId);
+    const filteredMoves = currentMoves.filter((mv) =>
+      !(
+        (mv.refId && ticket.id && mv.refId === ticket.id) ||
+        (mv.ts && ticket.ts && Math.abs(Number(mv.ts) - Number(ticket.ts)) < 1500 && Number(mv.pointsDelta) === pts)
+      )
+    );
+    applyMovementsSnapshot(filteredMoves);
+  } else {
+    const localList = readLocalTickets(targetUserId);
+    writeLocalTickets(
+      targetUserId,
+      localList.filter((item) =>
+        !(
+          (item.id && ticket.id && item.id === ticket.id) ||
+          (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
+        )
+      )
+    );
+  }
 
   if (shouldRevertPts) {
     await adjustUserPoints(targetUserId, -pts);
@@ -981,7 +994,23 @@ function renderOrdersView() {
   });
 }
 
-function startRealtimeParticipantSync(userId) {
+function renderAdminDashboard() {
+  if (!currentUser || !isAdminUser(currentUser)) return;
+
+  const tickets = [...(window.__adminTickets || readAllLocalTickets())].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const redeems = [...(window.__adminRedeems || readAllLocalRedeems())].sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const users = window.__adminUsers || Object.values(readLocalUsers());
+
+  document.getElementById("admin-kpi-users").textContent = String(users.length);
+  document.getElementById("admin-kpi-tickets").textContent = String(tickets.length);
+  document.getElementById("admin-kpi-redeems").textContent = String(redeems.length);
+
+  renderAdminTickets(tickets);
+  renderAdminRedeems(redeems);
+  renderAdminUsers(users);
+}
+
+function startRealtimeSync(userId, isAdmin) {
   stopRealtimeSync();
   if (!db || !userId) return;
 
@@ -1003,7 +1032,7 @@ function startRealtimeParticipantSync(userId) {
     (err) => console.warn("Sync perfil omitido:", err?.code || err)
   );
 
-  const unsubTickets = onSnapshot(
+  const unsubUserTickets = onSnapshot(
     query(collection(db, "tickets"), where("userId", "==", userId)),
     (snap) => {
       if (!currentUser || currentUser.id !== userId) return;
@@ -1029,10 +1058,10 @@ function startRealtimeParticipantSync(userId) {
       const localOnly = localRows.filter((lr) => String(lr.id || "").startsWith("local_"));
       applyTicketsSnapshot([...cloudRows, ...localOnly]);
     },
-    (err) => console.warn("Sync tickets omitido:", err?.code || err)
+    (err) => console.warn("Sync tickets usuario omitido:", err?.code || err)
   );
 
-  const unsubMovements = onSnapshot(
+  const unsubUserMovements = onSnapshot(
     query(collection(db, "movements"), where("userId", "==", userId)),
     (snap) => {
       if (!currentUser || currentUser.id !== userId) return;
@@ -1059,10 +1088,10 @@ function startRealtimeParticipantSync(userId) {
       const localOnly = localRows.filter((lr) => String(lr.id || "").startsWith("local_"));
       applyMovementsSnapshot([...cloudRows, ...localOnly]);
     },
-    (err) => console.warn("Sync movimientos omitido:", err?.code || err)
+    (err) => console.warn("Sync movimientos usuario omitido:", err?.code || err)
   );
 
-  const unsubRedeems = onSnapshot(
+  const unsubUserRedeems = onSnapshot(
     query(collection(db, "redemptions"), where("userId", "==", userId)),
     (snap) => {
       if (!currentUser || currentUser.id !== userId) return;
@@ -1081,10 +1110,69 @@ function startRealtimeParticipantSync(userId) {
       writeLocalRedeems(userId, merged);
       renderOrdersView();
     },
-    (err) => console.warn("Sync pedidos omitido:", err?.code || err)
+    (err) => console.warn("Sync pedidos usuario omitido:", err?.code || err)
   );
 
-  realtimeUnsubs.push(unsubProfile, unsubTickets, unsubMovements, unsubRedeems);
+  realtimeUnsubs.push(unsubProfile, unsubUserTickets, unsubUserMovements, unsubUserRedeems);
+
+  if (isAdmin) {
+    const unsubAllTickets = onSnapshot(
+      collection(db, "tickets"),
+      (snap) => {
+        if (!currentUser || !isAdminUser(currentUser)) return;
+        const localAll = readAllLocalTickets();
+        const cloudTk = snap.docs.map((d) => {
+          const data = d.data();
+          const ts = data.createdAt?.toMillis?.() || data.ts || 0;
+          const localMatch = localAll.find(
+            (lt) => lt.id === d.id || (lt.ts && ts && Math.abs(lt.ts - ts) < 2000 && lt.product === data.product)
+          );
+          return {
+            ...localMatch,
+            ...data,
+            id: d.id,
+            photoDataUrl: data.photoDataUrl || localMatch?.photoDataUrl || "",
+            ts
+          };
+        });
+        window.__adminTickets = cloudTk;
+        renderAdminDashboard();
+      },
+      (err) => console.warn("Sync global tickets omitido:", err?.code || err)
+    );
+
+    const unsubAllRedeems = onSnapshot(
+      collection(db, "redemptions"),
+      (snap) => {
+        if (!currentUser || !isAdminUser(currentUser)) return;
+        const cloudRd = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            ...data,
+            id: d.id,
+            ts: data.createdAt?.toMillis?.() || data.ts || 0
+          };
+        });
+        window.__adminRedeems = cloudRd;
+        renderAdminDashboard();
+      },
+      (err) => console.warn("Sync global canjes omitido:", err?.code || err)
+    );
+
+    const unsubAllUsers = onSnapshot(
+      collection(db, "participants"),
+      (snap) => {
+        if (!currentUser || !isAdminUser(currentUser)) return;
+        const cloudUs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        cloudUs.forEach((u) => saveLocalUser(u));
+        window.__adminUsers = cloudUs;
+        renderAdminDashboard();
+      },
+      (err) => console.warn("Sync global participantes omitido:", err?.code || err)
+    );
+
+    realtimeUnsubs.push(unsubAllTickets, unsubAllRedeems, unsubAllUsers);
+  }
 }
 
 async function resolveCloudProfile(userId, fallbackProfile) {
@@ -1120,9 +1208,11 @@ async function enterSessionWithData(existingData, payload) {
   applyMovementsSnapshot(readLocalMovements(currentUser.id));
   window.__currentUserRedeems = readLocalRedeems(currentUser.id);
   renderOrdersView();
-  startRealtimeParticipantSync(currentUser.id);
 
-  if (isAdminUser(currentUser)) {
+  const adminFlag = isAdminUser(currentUser);
+  startRealtimeSync(currentUser.id, adminFlag);
+
+  if (adminFlag) {
     showView("admin");
     await loadAdminData();
   } else {
@@ -1742,6 +1832,13 @@ async function verifyTicketAdmin(ticket) {
     ? Number(ticket.pointsEarned || 0)
     : 0;
 
+  window.__adminTickets = (window.__adminTickets || []).map((item) =>
+    (item.id && ticket.id && item.id === ticket.id) || (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
+      ? { ...item, verified: true, pointsCredited: true }
+      : item
+  );
+  renderAdminDashboard();
+
   if (ptsToCredit > 0) {
     await adjustUserPoints(targetUserId, ptsToCredit);
   }
@@ -1768,7 +1865,6 @@ async function verifyTicketAdmin(ticket) {
   }
 
   showToast(`Ticket "${ticket.product}" verificado.`);
-  await loadAdminData();
 }
 
 async function deleteTicketAdmin(ticket) {
@@ -1777,6 +1873,14 @@ async function deleteTicketAdmin(ticket) {
   const targetUserId = ticket.userId || currentUser.id;
   const pts = Number(ticket.pointsEarned || 0);
   const shouldRevertPts = ticket.pointsCredited !== false && pts > 0;
+
+  window.__adminTickets = (window.__adminTickets || []).filter((item) =>
+    !(
+      (item.id && ticket.id && item.id === ticket.id) ||
+      (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
+    )
+  );
+  renderAdminDashboard();
 
   if (shouldRevertPts) {
     await adjustUserPoints(targetUserId, -pts);
@@ -1815,13 +1919,19 @@ async function deleteTicketAdmin(ticket) {
   }
 
   showToast(`Ticket "${ticket.product}" eliminado.`);
-  await loadAdminData();
 }
 
 async function verifyRedeemAdmin(redeem) {
   if (!currentUser || !isAdminUser(currentUser) || !redeem) return;
 
   const targetUserId = redeem.userId || currentUser.id;
+  window.__adminRedeems = (window.__adminRedeems || []).map((item) =>
+    (item.id && redeem.id && item.id === redeem.id) || (item.ts && redeem.ts && item.ts === redeem.ts && item.rewardName === redeem.rewardName)
+      ? { ...item, verified: true, notificationStatus: "Verificado / En envío" }
+      : item
+  );
+  renderAdminDashboard();
+
   const localList = readLocalRedeems(targetUserId);
   const updatedLocal = localList.map((item) =>
     (item.id && redeem.id && item.id === redeem.id) || (item.ts && redeem.ts && item.ts === redeem.ts && item.rewardName === redeem.rewardName)
@@ -1844,7 +1954,6 @@ async function verifyRedeemAdmin(redeem) {
   }
 
   showToast(`Canje "${redeem.rewardName}" verificado.`);
-  await loadAdminData();
 }
 
 async function deleteRedeemAdmin(redeem) {
@@ -1852,6 +1961,15 @@ async function deleteRedeemAdmin(redeem) {
 
   const targetUserId = redeem.userId || currentUser.id;
   const spent = Number(redeem.pointsSpent || 0);
+
+  window.__adminRedeems = (window.__adminRedeems || []).filter((item) =>
+    !(
+      (item.id && redeem.id && item.id === redeem.id) ||
+      (item.ts && redeem.ts && item.ts === redeem.ts && item.rewardName === redeem.rewardName)
+    )
+  );
+  renderAdminDashboard();
+
   if (redeem.pointsDeducted !== false && spent > 0) {
     await adjustUserPoints(targetUserId, spent);
   }
@@ -1889,7 +2007,6 @@ async function deleteRedeemAdmin(redeem) {
   }
 
   showToast(`Canje "${redeem.rewardName}" eliminado.`);
-  await loadAdminData();
 }
 
 function renderAdminTickets(tickets) {
@@ -2048,11 +2165,10 @@ async function loadAdminData() {
       const rdSnap = await getDocs(collection(db, "redemptions"));
       const cloudRd = rdSnap.docs.map((d) => {
         const data = d.data();
-        const ts = data.createdAt?.toMillis?.() || data.ts || 0;
         return {
           ...data,
           id: d.id,
-          ts
+          ts: data.createdAt?.toMillis?.() || data.ts || 0
         };
       });
       if (cloudRd.length) redeems = cloudRd;
@@ -2069,16 +2185,10 @@ async function loadAdminData() {
     }
   }
 
-  tickets.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-  redeems.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-
-  document.getElementById("admin-kpi-users").textContent = String(users.length);
-  document.getElementById("admin-kpi-tickets").textContent = String(tickets.length);
-  document.getElementById("admin-kpi-redeems").textContent = String(redeems.length);
-
-  renderAdminTickets(tickets);
-  renderAdminRedeems(redeems);
-  renderAdminUsers(users);
+  window.__adminTickets = tickets;
+  window.__adminRedeems = redeems;
+  window.__adminUsers = users;
+  renderAdminDashboard();
 }
 
 function renderFilteredMovements(rows) {
