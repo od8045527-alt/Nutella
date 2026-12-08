@@ -681,6 +681,11 @@ input:focus, select:focus {
   flex-wrap: wrap;
 }
 
+.admin-record-main {
+  flex: 1;
+  min-width: 240px;
+}
+
 .admin-record-main strong {
   display: block;
   font-size: 0.95rem;
@@ -690,6 +695,40 @@ input:focus, select:focus {
   font-size: 0.8rem;
   color: var(--text-muted);
   margin-top: 3px;
+}
+
+.admin-comment-box {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.admin-comment-input {
+  flex: 1;
+  min-width: 210px;
+  min-height: 36px;
+  padding: 7px 10px;
+  font-size: 0.84rem;
+}
+
+.admin-comment-note {
+  margin-top: 7px;
+  background: #FFF8EB;
+  border-left: 3px solid #D97706;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  color: #78350F;
+}
+
+.admin-role-select {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  width: auto;
+  min-width: 145px;
 }
 
 .status-badge {
@@ -709,6 +748,11 @@ input:focus, select:focus {
 .status-pending {
   background: #FEF3C7;
   color: #92400E;
+}
+
+.status-rejected {
+  background: #FEE2E2;
+  color: #991B1B;
 }
 
 .admin-record-actions {
@@ -1002,6 +1046,7 @@ input:focus, select:focus {
 }
 
 .pts-plus { font-weight: 800; color: #15803D; white-space: nowrap; }
+.pts-pending { font-weight: 800; color: #B45309; white-space: nowrap; font-size: 0.84rem; }
 .pts-minus { font-weight: 800; color: var(--nutella-red); white-space: nowrap; }
 .empty-item { color: var(--text-muted); font-size: 0.88rem; justify-content: center !important; }
 
@@ -1254,6 +1299,25 @@ input:focus, select:focus {
 }
 
 .reward-card:hover { transform: translateY(-3px); }
+
+.reward-card-img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+  background: #FAF8F5;
+}
+
+.reward-admin-thumb {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
 
 .tier-tag {
   display: inline-block;
