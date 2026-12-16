@@ -19,11 +19,19 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-// Reemplaza con tu configuración de Firebase si aún no la tienes declarada arriba:
-const firebaseConfig = window.__FIREBASE_CONFIG__ || null;
-const app = firebaseConfig ? initializeApp(firebaseConfig) : null;
-const auth = app ? getAuth(app) : null;
-const db = app ? getFirestore(app) : null;
+// Reemplaza con los datos reales de tu consola de Firebase
+const firebaseConfig = {
+  apiKey: "TU_API_KEY",
+  authDomain: "TU_PROYECTO.firebaseapp.com",
+  projectId: "TU_PROYECTO",
+  storageBucket: "TU_PROYECTO.appspot.com",
+  messagingSenderId: "TU_SENDER_ID",
+  appId: "TU_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
 
 const DEFAULT_PROFILE = "participante";
 const LOCAL_USERS_KEY = "nutella_contigo_users_v1";
@@ -1253,12 +1261,13 @@ function startRealtimeSync(userId, isAdmin) {
     (snap) => {
       if (!snap.exists() || !currentUser || currentUser.id !== userId) return;
       const data = snap.data();
+      const nextPts = Number(data.points ?? currentUser.points ?? 0);
       currentUser = {
         ...currentUser,
         ...data,
         id: userId,
-        points: Number(data.points ?? currentUser.points ?? 0),
-        level: data.level || calculateLevel(Number(data.points ?? currentUser.points ?? 0))
+        points: nextPts,
+        level: data.level || calculateLevel(nextPts)
       };
       saveLocalUser(currentUser);
       renderSessionUI();
@@ -1270,7 +1279,9 @@ function startRealtimeSync(userId, isAdmin) {
     collection(db, "ticket_products"),
     (snap) => {
       if (snap.empty) {
-        window.__ticketProducts = readLocalProducts();
+        if (!window.__ticketProducts?.length) {
+          window.__ticketProducts = readLocalProducts();
+        }
       } else {
         const cloudProducts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         window.__ticketProducts = cloudProducts;
@@ -1288,7 +1299,9 @@ function startRealtimeSync(userId, isAdmin) {
     collection(db, "rewards"),
     (snap) => {
       if (snap.empty) {
-        window.__catalogRewards = readLocalRewards();
+        if (!window.__catalogRewards?.length) {
+          window.__catalogRewards = readLocalRewards();
+        }
       } else {
         const cloudRewards = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         window.__catalogRewards = cloudRewards;
@@ -3123,6 +3136,17 @@ function renderSessionUI() {
   renderCatalogGrid();
 }
 
+function resyncActiveSession() {
+  if (!currentUser) return;
+  const adminFlag = isAdminUser(currentUser);
+  startRealtimeSync(currentUser.id, adminFlag);
+  if (adminFlag) {
+    loadAdminData();
+  } else {
+    Promise.all([loadMovements(), loadTickets()]);
+  }
+}
+
 function bindEvents() {
   document.getElementById("btn-brand-home").addEventListener("click", () => {
     if (!currentUser) {
@@ -3235,6 +3259,17 @@ function bindEvents() {
       movementFilter = pill.getAttribute("data-filter") || "all";
       renderFilteredMovements(window.__currentUserMovements || []);
     });
+  });
+
+  window.addEventListener("online", () => {
+    showToast("Conexión recuperada. Sincronizando datos...");
+    resyncActiveSession();
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && currentUser) {
+      resyncActiveSession();
+    }
   });
 }
 
