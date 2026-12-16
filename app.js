@@ -47,7 +47,29 @@ const LOCAL_MOVES_KEY = "nutella_contigo_moves_v1";
 const LOCAL_TICKETS_KEY = "nutella_contigo_tickets_v1";
 const LOCAL_REDEEMS_KEY = "nutella_contigo_redeems_v1";
 const LOCAL_REWARDS_KEY = "nutella_contigo_rewards_v1";
+const LOCAL_PRODUCTS_KEY = "nutella_contigo_products_v1";
 const SESSION_USER_KEY = "nutella_contigo_active_user_v1";
+
+const DEFAULT_PRODUCTS = [
+  {
+    id: "default_pr_1",
+    name: "Cubeta de 3 kg",
+    points: 900,
+    ts: 1000
+  },
+  {
+    id: "default_pr_2",
+    name: "Manga pastelera 1 kg",
+    points: 350,
+    ts: 2000
+  },
+  {
+    id: "default_pr_3",
+    name: "Dispensador térmico + Cartucho 1 kg",
+    points: 450,
+    ts: 3000
+  }
+];
 
 const DEFAULT_REWARDS = [
   {
@@ -225,6 +247,54 @@ function persistActiveSession(userObj) {
   } catch (e) {
     console.warn("No se pudo actualizar sesión activa:", e);
   }
+}
+
+function readLocalProducts() {
+  try {
+    const raw = localStorage.getItem(LOCAL_PRODUCTS_KEY);
+    if (!raw) {
+      localStorage.setItem(LOCAL_PRODUCTS_KEY, JSON.stringify(DEFAULT_PRODUCTS));
+      return [...DEFAULT_PRODUCTS];
+    }
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length ? parsed : [...DEFAULT_PRODUCTS];
+  } catch {
+    return [...DEFAULT_PRODUCTS];
+  }
+}
+
+function writeLocalProducts(list) {
+  try {
+    localStorage.setItem(LOCAL_PRODUCTS_KEY, JSON.stringify(list));
+  } catch (e) {
+    console.warn("No se pudo guardar productos locales:", e);
+  }
+}
+
+function getActiveProducts() {
+  const list = window.__catalogProducts && window.__catalogProducts.length
+    ? window.__catalogProducts
+    : readLocalProducts();
+  return [...list].sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
+}
+
+function buildProductOptionsHTML(selectedName = "") {
+  const products = getActiveProducts();
+  return products.map((pr, idx) => {
+    const pts = Number(pr.points || 0);
+    const safeName = String(pr.name || "Producto").replace(/"/g, "&quot;");
+    const isSelected = selectedName ? pr.name === selectedName : idx === 0;
+    return `<option value="${pts}" data-name="${safeName}" ${isSelected ? "selected" : ""}>${pr.name} (+${pts.toLocaleString()} pts)</option>`;
+  }).join("");
+}
+
+function refreshTicketProductSelects() {
+  const selects = Array.from(document.querySelectorAll("#ticket-items-container .js-item-product"));
+  selects.forEach((sel) => {
+    const prevName = sel.options?.[sel.selectedIndex]?.getAttribute("data-name") || "";
+    sel.innerHTML = buildProductOptionsHTML(prevName);
+  });
+  updateTicketAutoTotals();
 }
 
 function readLocalRewards() {
@@ -508,9 +578,7 @@ function addProductLineRow() {
     <div class="form-group">
       <label>Producto</label>
       <select class="js-item-product">
-        <option value="900" data-name="Cubeta de 3 kg" selected>Cubeta de 3 kg (+900 pts)</option>
-        <option value="350" data-name="Manga pastelera 1 kg">Manga pastelera 1 kg (+350 pts)</option>
-        <option value="450" data-name="Dispensador térmico + Cartucho 1 kg">Dispensador térmico + Cartucho 1 kg (+450 pts)</option>
+        ${buildProductOptionsHTML()}
       </select>
     </div>
     <div class="form-group">
@@ -550,9 +618,7 @@ function resetTicketFormItems() {
       <div class="form-group">
         <label>Producto</label>
         <select class="js-item-product">
-          <option value="900" data-name="Cubeta de 3 kg" selected>Cubeta de 3 kg (+900 pts)</option>
-          <option value="350" data-name="Manga pastelera 1 kg">Manga pastelera 1 kg (+350 pts)</option>
-          <option value="450" data-name="Dispensador térmico + Cartucho 1 kg">Dispensador térmico + Cartucho 1 kg (+450 pts)</option>
+          ${buildProductOptionsHTML()}
         </select>
       </div>
       <div class="form-group">
@@ -1163,12 +1229,14 @@ function renderAdminDashboard() {
   const redeems = [...(window.__adminRedeems || readAllLocalRedeems())].sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const users = window.__adminUsers || Object.values(readLocalUsers());
   const rewards = getActiveRewards();
+  const products = getActiveProducts();
 
   document.getElementById("admin-kpi-users").textContent = String(users.length);
   document.getElementById("admin-kpi-tickets").textContent = String(tickets.length);
   document.getElementById("admin-kpi-redeems").textContent = String(redeems.length);
 
   renderAdminTickets(tickets);
+  renderAdminProductsList(products);
   renderAdminRewardsList(rewards);
   renderAdminRedeems(redeems);
   renderAdminUsers(users);
@@ -1194,6 +1262,24 @@ function startRealtimeSync(userId, isAdmin) {
       renderSessionUI();
     },
     (err) => console.warn("Sync perfil omitido:", err?.code || err)
+  );
+
+  const unsubProducts = onSnapshot(
+    collection(db, "products"),
+    (snap) => {
+      if (snap.empty) {
+        window.__catalogProducts = readLocalProducts();
+      } else {
+        const cloudProducts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        window.__catalogProducts = cloudProducts;
+        writeLocalProducts(cloudProducts);
+      }
+      refreshTicketProductSelects();
+      if (currentUser && isAdminUser(currentUser)) {
+        renderAdminProductsList(getActiveProducts());
+      }
+    },
+    (err) => console.warn("Sync productos omitido:", err?.code || err)
   );
 
   const unsubRewards = onSnapshot(
@@ -1296,7 +1382,7 @@ function startRealtimeSync(userId, isAdmin) {
     (err) => console.warn("Sync pedidos usuario omitido:", err?.code || err)
   );
 
-  realtimeUnsubs.push(unsubProfile, unsubRewards, unsubUserTickets, unsubUserMovements, unsubUserRedeems);
+  realtimeUnsubs.push(unsubProfile, unsubProducts, unsubRewards, unsubUserTickets, unsubUserMovements, unsubUserRedeems);
 
   if (isAdmin) {
     const unsubAllTickets = onSnapshot(
@@ -1386,6 +1472,9 @@ async function enterSessionWithData(existingData, payload) {
   persistActiveSession(currentUser);
   setTicketDateDefault();
   updateTicketAutoTotals();
+
+  window.__catalogProducts = readLocalProducts();
+  refreshTicketProductSelects();
 
   window.__catalogRewards = readLocalRewards();
   renderCatalogGrid();
@@ -2162,6 +2251,88 @@ async function deleteTicketAdmin(ticket) {
   showToast(`Ticket "${ticket.product}" eliminado.`);
 }
 
+async function handleAddProductSubmit(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (!currentUser || !isAdminUser(currentUser)) return;
+
+  const name = document.getElementById("product-name-input").value.trim();
+  const points = parseInt(document.getElementById("product-points-input").value || "0", 10);
+
+  if (!name) {
+    showToast("Ingresa el nombre del producto.");
+    return;
+  }
+  if (!points || points <= 0) {
+    showToast("Ingresa una cantidad de puntos mayor a 0.");
+    return;
+  }
+
+  const btn = document.getElementById("btn-save-new-product");
+  btn.disabled = true;
+
+  try {
+    const productId = `pr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const newProduct = {
+      id: productId,
+      name,
+      points,
+      ts: Date.now()
+    };
+
+    const updated = [...getActiveProducts(), newProduct];
+    window.__catalogProducts = updated;
+    writeLocalProducts(updated);
+    refreshTicketProductSelects();
+    renderAdminProductsList(updated);
+
+    if (db) {
+      try {
+        await setDoc(doc(db, "products", productId), {
+          ...newProduct,
+          createdAt: serverTimestamp()
+        });
+      } catch (cloudErr) {
+        console.warn("Producto guardado localmente:", cloudErr?.code || cloudErr);
+      }
+    }
+
+    document.getElementById("admin-add-product-form").reset();
+    showToast(`Producto "${name}" añadido (+${points.toLocaleString()} pts).`);
+  } catch (err) {
+    console.error(err);
+    showToast("Error al añadir producto.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deleteProductAdmin(product) {
+  if (!currentUser || !isAdminUser(currentUser) || !product) return;
+
+  const currentList = getActiveProducts();
+  if (currentList.length <= 1) {
+    showToast("Debe quedar al menos un producto activo.");
+    return;
+  }
+
+  const updated = currentList.filter((p) => p.id !== product.id);
+  window.__catalogProducts = updated;
+  writeLocalProducts(updated);
+  refreshTicketProductSelects();
+  renderAdminProductsList(updated);
+
+  if (db && product.id && !String(product.id).startsWith("default_")) {
+    try {
+      await deleteDoc(doc(db, "products", product.id));
+    } catch (e) {
+      console.warn("Error eliminando producto en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Producto "${product.name}" eliminado.`);
+}
+
 async function handleAddRewardSubmit(e) {
   e.preventDefault();
   e.stopPropagation();
@@ -2471,6 +2642,38 @@ function renderAdminTickets(tickets) {
   });
 }
 
+function renderAdminProductsList(productsList) {
+  const container = document.getElementById("admin-products-list");
+  if (!container) return;
+
+  if (!productsList.length) {
+    container.innerHTML = '<p class="empty-modal-msg">No hay productos configurados.</p>';
+    return;
+  }
+
+  container.innerHTML = "";
+  productsList.forEach((pr) => {
+    const card = document.createElement("div");
+    card.className = "admin-record-card";
+    const pts = Number(pr.points || 0);
+
+    card.innerHTML = `
+      <div class="admin-record-main">
+        <strong>${pr.name} &bull; +${pts.toLocaleString()} pts por unidad</strong>
+        <div class="admin-record-meta">Disponible en el registro de tickets para los participantes</div>
+      </div>
+      <div class="admin-record-actions">
+        <button type="button" class="btn btn-danger-outline btn-sm js-admin-pr-delete">
+          Eliminar producto
+        </button>
+      </div>
+    `;
+
+    card.querySelector(".js-admin-pr-delete")?.addEventListener("click", () => deleteProductAdmin(pr));
+    container.appendChild(card);
+  });
+}
+
 function renderAdminRewardsList(rewardsList) {
   const container = document.getElementById("admin-rewards-list");
   if (!container) return;
@@ -2600,6 +2803,7 @@ async function loadAdminData() {
   let redeems = readAllLocalRedeems();
   let users = Object.values(readLocalUsers());
   let rewards = readLocalRewards();
+  let products = readLocalProducts();
 
   if (db) {
     try {
@@ -2621,6 +2825,17 @@ async function loadAdminData() {
       if (cloudTk.length) tickets = cloudTk;
     } catch (e) {
       console.warn("Error cargando tickets admin:", e?.code || e);
+    }
+
+    try {
+      const prSnap = await getDocs(collection(db, "products"));
+      const cloudPr = prSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (cloudPr.length) {
+        products = cloudPr;
+        writeLocalProducts(cloudPr);
+      }
+    } catch (e) {
+      console.warn("Error cargando productos admin:", e?.code || e);
     }
 
     try {
@@ -2659,9 +2874,11 @@ async function loadAdminData() {
   }
 
   window.__adminTickets = tickets;
+  window.__catalogProducts = products;
   window.__catalogRewards = rewards;
   window.__adminRedeems = redeems;
   window.__adminUsers = users;
+  refreshTicketProductSelects();
   renderAdminDashboard();
 }
 
@@ -2916,12 +3133,14 @@ function bindEvents() {
       btn.classList.add("active");
       const tab = btn.getAttribute("data-admin-tab");
       document.getElementById("admin-tickets-panel").classList.toggle("hidden", tab !== "tickets");
+      document.getElementById("admin-products-panel").classList.toggle("hidden", tab !== "products");
       document.getElementById("admin-rewards-panel").classList.toggle("hidden", tab !== "rewards");
       document.getElementById("admin-redeems-panel").classList.toggle("hidden", tab !== "redeems");
       document.getElementById("admin-users-panel").classList.toggle("hidden", tab !== "users");
     });
   });
   document.getElementById("btn-admin-refresh").addEventListener("click", loadAdminData);
+  document.getElementById("admin-add-product-form")?.addEventListener("submit", handleAddProductSubmit);
   document.getElementById("admin-add-reward-form")?.addEventListener("submit", handleAddRewardSubmit);
 
   document.getElementById("btn-open-tickets-modal").addEventListener("click", openTicketsModal);
@@ -3000,6 +3219,8 @@ async function restoreSessionIfAny() {
 async function initApp() {
   bindEvents();
   setTicketDateDefault();
+  window.__catalogProducts = readLocalProducts();
+  refreshTicketProductSelects();
   updateTicketAutoTotals();
   window.__catalogRewards = readLocalRewards();
   renderCatalogGrid();
