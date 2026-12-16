@@ -666,6 +666,34 @@ input:focus, select:focus {
   flex-wrap: wrap;
 }
 
+.admin-toolbar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.admin-filter-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.admin-search-input {
+  flex: 1;
+  min-width: 220px;
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: 0.86rem;
+}
+
+.admin-subfilters {
+  margin-bottom: 0;
+}
+
 .admin-items-stack {
   display: flex;
   flex-direction: column;
@@ -708,12 +736,44 @@ input:focus, select:focus {
   align-items: center;
 }
 
+.admin-pts-input {
+  width: 96px;
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
 .admin-comment-input {
   flex: 1;
   min-width: 210px;
   min-height: 36px;
   padding: 7px 10px;
   font-size: 0.84rem;
+}
+
+.quick-chips-row {
+  margin-top: 8px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.quick-chip {
+  background: #F4F1EC;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 99px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.quick-chip:hover {
+  border-color: var(--nutella-black);
+  color: var(--nutella-black);
 }
 
 .admin-comment-note {
