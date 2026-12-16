@@ -1,502 +1,731 @@
 <!DOCTYPE html>
-<html lang="es-MX">
+<html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nutella Contigo • Puntos, Tickets y Recompensas</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>Nutella Contigo | Acceso y Plan de Lealtad</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="https://od8045527-alt.github.io/Nutella/nutella_logo.png?v=11" />
+  <link rel="shortcut icon" type="image/png" href="https://od8045527-alt.github.io/Nutella/nutella_logo.png?v=11" />
+  <link rel="apple-touch-icon" href="https://od8045527-alt.github.io/Nutella/nutella_logo.png?v=11" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css?v=11" />
 </head>
 <body>
-  <div id="confetti-layer" class="confetti-layer hidden" aria-hidden="true"></div>
-  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <button type="button" id="btn-brand-home" class="brand-btn">
-        <span class="brand-badge">Nutella Contigo</span>
-        <span class="brand-sub">Programa de Recompensas</span>
+  <!-- PANTALLA DE CARGA INICIAL INDEPENDIENTE -->
+  <div class="splash-screen" id="splash-screen" aria-live="polite">
+    <div class="splash-card">
+      <div class="splash-logo">
+        <span class="logo-main">nutella</span>
+        <span class="logo-sub">Contigo</span>
+      </div>
+      <p class="splash-text" id="splash-status-text">Cargando plan de lealtad...</p>
+      <div class="splash-track">
+        <div class="splash-fill" id="splash-progress-fill"></div>
+      </div>
+      <span class="splash-pct" id="splash-percent-label">0%</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const splash = document.getElementById("splash-screen");
+      const fill = document.getElementById("splash-progress-fill");
+      const pctEl = document.getElementById("splash-percent-label");
+      const statusEl = document.getElementById("splash-status-text");
+
+      const steps = [
+        { pct: 35, text: "Preparando interfaz..." },
+        { pct: 75, text: "Conectando con plan de lealtad..." },
+        { pct: 100, text: "¡Listo!" }
+      ];
+
+      let idx = 0;
+      const timer = setInterval(() => {
+        const step = steps[idx];
+        if (!step) {
+          clearInterval(timer);
+          setTimeout(() => splash && splash.classList.add("splash-done"), 160);
+          return;
+        }
+        if (fill) fill.style.width = step.pct + "%";
+        if (pctEl) pctEl.textContent = step.pct + "%";
+        if (statusEl) statusEl.textContent = step.text;
+        idx++;
+      }, 200);
+
+      setTimeout(() => {
+        if (splash) splash.classList.add("splash-done");
+      }, 1500);
+    })();
+  </script>
+
+  <header class="navbar">
+    <div class="container nav-content">
+      <button type="button" class="brand-logo" id="btn-brand-home" aria-label="Nutella Contigo Inicio">
+        <span class="logo-main">nutella</span>
+        <span class="logo-sub">Contigo</span>
       </button>
 
-      <nav id="nav-auth" class="nav-group">
-        <button type="button" id="nav-btn-login" class="btn btn-outline btn-sm">Iniciar Sesión</button>
-        <button type="button" id="nav-btn-register" class="btn btn-primary btn-sm">Registrarse</button>
+      <!-- NAV CUANDO NO HAY SESIÓN -->
+      <nav class="nav-actions" id="nav-auth" aria-label="Acciones de cuenta">
+        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-login">Iniciar Sesión</button>
+        <button type="button" class="btn btn-primary btn-sm" id="nav-btn-register">Registrarse</button>
       </nav>
 
-      <nav id="nav-user" class="nav-group hidden">
-        <button type="button" id="nav-btn-dashboard" class="btn btn-outline btn-sm">Inicio</button>
-        <button type="button" id="nav-btn-points" class="btn btn-outline btn-sm">Mis Puntos</button>
-        <button type="button" id="nav-btn-catalog" class="btn btn-outline btn-sm">Catálogo</button>
-        <button type="button" id="nav-btn-orders" class="btn btn-outline btn-sm">Mis Canjes</button>
-        <button type="button" id="nav-btn-logout-user" class="btn btn-primary btn-sm">Salir</button>
+      <!-- NAV EXCLUSIVO PERFIL NORMAL (PARTICIPANTE) -->
+      <nav class="nav-actions hidden" id="nav-user" aria-label="Navegación participante">
+        <button type="button" class="btn-link" id="nav-btn-dashboard">Registrar</button>
+        <button type="button" class="btn-link" id="nav-btn-points">Mis Puntos</button>
+        <button type="button" class="btn-link" id="nav-btn-catalog">Catálogo</button>
+        <button type="button" class="btn-link" id="nav-btn-orders">Mis Pedidos</button>
+        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout-user">Salir</button>
       </nav>
 
-      <nav id="nav-admin" class="nav-group hidden">
-        <button type="button" id="nav-btn-admin-home" class="btn btn-outline btn-sm">Admin</button>
-        <button type="button" id="nav-btn-admin-preview-user" class="btn btn-outline btn-sm">Vista Participante</button>
-        <button type="button" id="nav-btn-logout-admin" class="btn btn-primary btn-sm">Salir</button>
+      <!-- NAV EXCLUSIVO PERFIL ADMIN -->
+      <nav class="nav-actions hidden" id="nav-admin" aria-label="Navegación administrador">
+        <button type="button" class="btn-link" id="nav-btn-admin-home">Vigilancia</button>
+        <button type="button" class="btn-link" id="nav-btn-admin-preview-user">Vista Participante</button>
+        <button type="button" class="btn btn-outline btn-sm" id="nav-btn-logout-admin">Salir</button>
       </nav>
     </div>
   </header>
 
-  <main class="container">
-    <!-- VISTA AUTENTICACIÓN -->
-    <section id="view-auth" class="view-section">
-      <div id="auth-card" class="card auth-card">
+  <main id="view-auth" class="auth-main fade-in">
+    <div class="container auth-layout">
+      <section class="auth-brand-panel" id="brand-hero-panel">
+        <span class="badge">Nutella Contigo • Plan de Lealtad</span>
+        <h1>Tu lealtad tiene <span>grandes recompensas</span></h1>
+        <p>
+          Inicia sesión con tu correo y contraseña, o regístrate guardando tu WhatsApp y dirección principal desde el primer día.
+        </p>
+
+        <div class="nutella-showcase-card">
+          <div class="nutella-video-frame" aria-label="Video promocional de Nutella">
+            <video
+              class="nutella-video"
+              src="./video_1.mp4"
+              autoplay
+              muted
+              loop
+              playsinline
+              preload="metadata"
+            ></video>
+          </div>
+
+          <div class="nutella-quotes">
+            <blockquote class="brand-quote">
+              “Cada mañana empieza mejor cuando compartes lo que te gusta.”
+            </blockquote>
+            <ul class="phrase-list">
+              <li>Suma puntos registrando tus compras en cada visita.</li>
+              <li>Desbloquea recompensas pensadas para disfrutar más.</li>
+              <li>Tu cuenta segura y lista en segundos desde cualquier dispositivo.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="auth-card slide-up" id="auth-card">
         <div class="auth-tabs" role="tablist">
-          <button type="button" id="tab-login" class="auth-tab active" role="tab" aria-selected="true">Iniciar Sesión</button>
-          <button type="button" id="tab-register" class="auth-tab" role="tab" aria-selected="false">Registrarse</button>
+          <button type="button" class="auth-tab active" id="tab-login" role="tab" aria-selected="true">
+            Iniciar Sesión
+          </button>
+          <button type="button" class="auth-tab" id="tab-register" role="tab" aria-selected="false">
+            Registrarse
+          </button>
         </div>
 
-        <h1 id="auth-heading">Iniciar Sesión</h1>
-        <p id="auth-subheading" class="muted">Ingresa tu correo y contraseña o continúa con Google.</p>
+        <div class="auth-header">
+          <h2 id="auth-heading">Iniciar Sesión</h2>
+          <p id="auth-subheading">Ingresa tu correo y contraseña o continúa con Google.</p>
+        </div>
 
-        <button type="button" id="btn-google-auth" class="btn btn-google">
-          <span id="google-btn-label">Iniciar con Google</span>
-        </button>
+        <div class="social-row">
+          <button type="button" class="btn-social" id="btn-google-auth">
+            <span class="social-icon google-badge">G</span>
+            <span id="google-btn-label">Iniciar con Google</span>
+          </button>
+        </div>
 
-        <div class="divider"><span id="divider-label">o entra con correo y contraseña</span></div>
+        <div class="divider-line">
+          <span id="divider-label">o entra con correo y contraseña</span>
+        </div>
 
         <form id="auth-form" novalidate>
-          <div id="name-group" class="form-group hidden">
+          <div class="form-group hidden" id="name-group">
             <label for="input-name">Nombre completo</label>
-            <input type="text" id="input-name" placeholder="Ej. Ana María López" />
+            <input type="text" id="input-name" placeholder="Ej. Karina López" autocomplete="name" />
           </div>
 
           <div class="form-group">
             <label for="input-email">Correo electrónico</label>
-            <input type="email" id="input-email" placeholder="correo@ejemplo.com" required />
-          </div>
-
-          <div id="whatsapp-group" class="form-group hidden">
-            <label for="input-whatsapp">WhatsApp</label>
-            <input type="tel" id="input-whatsapp" placeholder="Ej. 5512345678" />
-          </div>
-
-          <div id="address-group" class="form-group hidden">
-            <label for="input-address">Dirección principal</label>
-            <input type="text" id="input-address" placeholder="Calle, número, colonia, ciudad" />
+            <input type="email" id="input-email" placeholder="nombre@correo.com" autocomplete="email" required />
           </div>
 
           <div class="form-group">
-            <label for="input-password">Contraseña</label>
-            <input type="password" id="input-password" placeholder="Mínimo 6 caracteres" required />
+            <div class="label-row">
+              <label for="input-password">Contraseña</label>
+              <button type="button" class="inline-action-link" id="btn-open-recovery">
+                ¿Olvidaste tu contraseña?
+              </button>
+            </div>
+            <input type="password" id="input-password" placeholder="Mínimo 6 caracteres" autocomplete="current-password" required />
           </div>
 
-          <button type="submit" id="btn-submit-auth" class="btn btn-primary btn-block">Iniciar Sesión</button>
+          <div class="form-group hidden" id="whatsapp-group">
+            <label for="input-whatsapp">Número de WhatsApp</label>
+            <input type="tel" id="input-whatsapp" placeholder="+52 55 1234 5678" autocomplete="tel" />
+            <small class="field-hint">
+              Se guarda en tu cuenta para futuros accesos o recuperación de contraseña.
+            </small>
+          </div>
+
+          <div class="form-group hidden" id="address-group">
+            <label for="input-address">Dirección principal para envíos de recompensas</label>
+            <input type="text" id="input-address" placeholder="Calle, número, colonia, CP, ciudad y estado" autocomplete="street-address" />
+            <small class="field-hint">
+              Será la dirección utilizada automáticamente para tus envíos al canjear premios.
+            </small>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-submit-auth">
+            Iniciar Sesión
+          </button>
         </form>
 
-        <button type="button" id="btn-open-recovery" class="link-btn">¿Olvidaste tu contraseña?</button>
+        <form id="recovery-form" class="recovery-box hidden" novalidate>
+          <div class="recovery-header">
+            <h3>Recuperar contraseña</h3>
+            <button type="button" class="inline-action-link" id="btn-back-to-login">
+              Volver a iniciar sesión
+            </button>
+          </div>
+          <p class="recovery-desc">
+            Confirma tu correo y el WhatsApp que registraste para asignar una nueva contraseña.
+          </p>
 
-        <form id="recovery-form" class="hidden" novalidate>
           <div class="form-group">
             <label for="rec-email">Correo registrado</label>
-            <input type="email" id="rec-email" placeholder="correo@ejemplo.com" required />
+            <input type="email" id="rec-email" placeholder="nombre@correo.com" required />
           </div>
+
           <div class="form-group">
-            <label for="rec-whatsapp">WhatsApp registrado</label>
-            <input type="tel" id="rec-whatsapp" placeholder="5512345678" required />
+            <label for="rec-whatsapp">Número de WhatsApp registrado</label>
+            <input type="tel" id="rec-whatsapp" placeholder="+52 55 1234 5678" required />
           </div>
+
           <div class="form-group">
             <label for="rec-new-password">Nueva contraseña</label>
             <input type="password" id="rec-new-password" placeholder="Mínimo 6 caracteres" required />
           </div>
-          <button type="submit" id="btn-submit-recovery" class="btn btn-primary btn-block">Actualizar Contraseña</button>
-          <button type="button" id="btn-back-to-login" class="link-btn">Volver a Iniciar Sesión</button>
-        </form>
-      </div>
-    </section>
 
-    <!-- VISTA PARTICIPANTE (DASHBOARD) -->
-    <section id="view-dashboard" class="view-section hidden">
-      <div class="card hero-card">
-        <div>
-          <span id="dash-status-tag" class="pill-tag">Perfil Participante • Nutella Contigo</span>
-          <h1 id="dash-greeting">¡Hola!</h1>
-          <p id="dash-contact-info" class="muted"></p>
-        </div>
-        <div class="hero-actions">
-          <button type="button" id="btn-open-tickets-modal" class="btn btn-outline">
-            Mis Tickets <span id="btn-tickets-badge" class="badge-count">0</span>
+          <button type="submit" class="btn btn-secondary btn-block" id="btn-submit-recovery">
+            Actualizar contraseña y entrar
           </button>
-          <button type="button" id="btn-go-catalog" class="btn btn-primary">Ver Catálogo</button>
-        </div>
-      </div>
+        </form>
+      </section>
+    </div>
+  </main>
 
-      <div class="kpi-grid">
-        <div class="card kpi-card">
-          <span class="kpi-label">Puntos Autorizados</span>
-          <strong id="dash-points" class="kpi-value">0</strong>
-          <small id="dash-progress-label" class="muted">0 / 2,500 pts (0%)</small>
-          <div class="progress-track">
-            <div id="dash-points-bar" class="progress-fill" style="width: 0%;"></div>
+  <!-- PERFIL NORMAL: REGISTRO DE TICKETS Y RESUMEN -->
+  <section id="view-dashboard" class="hidden section-pad fade-in">
+    <div class="container">
+      <div class="welcome-banner">
+        <div>
+          <span class="banner-tag" id="dash-status-tag">Perfil Participante • Nutella Contigo</span>
+          <h2 id="dash-greeting">¡Hola!</h2>
+          <p id="dash-contact-info">Sesión activa</p>
+        </div>
+        <div class="stats-box">
+          <div class="stat">
+            <span>Nivel</span>
+            <strong id="dash-level">Nivel 1</strong>
+          </div>
+          <div class="stat-sep"></div>
+          <div class="stat">
+            <span>Puntos Autorizados</span>
+            <strong id="dash-points" class="text-red">0</strong>
           </div>
         </div>
-        <div class="card kpi-card">
-          <span class="kpi-label">Nivel Actual</span>
-          <strong id="dash-level" class="kpi-value">Nivel 1</strong>
-          <small class="muted">Acumula puntos para subir de nivel</small>
+      </div>
+
+      <div class="card level-progress-card">
+        <div class="level-progress-top">
+          <strong id="dash-next-level-title">Progreso al siguiente nivel</strong>
+          <span id="dash-progress-label">0 / 4,000 pts (0%)</span>
         </div>
-        <div class="card kpi-card">
-          <span class="kpi-label">Tickets Registrados</span>
-          <strong id="dash-tickets-count" class="kpi-value">0</strong>
-          <button type="button" id="btn-go-points-from-dash" class="link-btn inline-link">Ver detalle de tickets</button>
+        <div class="progress-track">
+          <div class="progress-fill" id="dash-points-bar" style="width: 0%;"></div>
         </div>
-        <div class="card kpi-card">
-          <span class="kpi-label">Canjes Solicitados</span>
-          <strong id="dash-redeems-count" class="kpi-value">0</strong>
-          <small class="muted">Recompensas solicitadas</small>
+        <div class="quick-summary-strip">
+          <div class="summary-counters">
+            <span>Tickets cargados: <strong id="dash-tickets-count">0</strong></span>
+            <span>Pedidos realizados: <strong id="dash-redeems-count">0</strong></span>
+          </div>
+          <div class="summary-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-go-points-from-dash">
+              Ir a Mis Puntos
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-open-tickets-modal">
+              Historial (<span id="btn-tickets-badge">0</span>)
+            </button>
+          </div>
         </div>
       </div>
 
       <div class="dashboard-grid">
         <div class="card">
-          <h2>Registrar Ticket de Compra</h2>
-          <p class="muted">Agrega los productos adquiridos, sube la foto del ticket y espera la autorización.</p>
+          <h3>Compra y Registra tus Tickets</h3>
+          <p class="card-desc">
+            Antes de iniciar, asegúrate de tener: foto del ticket (debe ser muy clara o no será válida), fecha de compra, productos comprados, precio y cantidad. Los puntos se sumarán a tu saldo una vez que el administrador autorice el ticket.
+          </p>
 
           <form id="ticket-form" novalidate>
-            <div class="form-row-2">
-              <div class="form-group">
-                <label for="ticket-pdv">Punto de venta (PDV)</label>
-                <input type="text" id="ticket-pdv" placeholder="Ej. Sucursal Centro / Mayorista" required />
+            <div class="form-group">
+              <label class="group-label">1. Sube una imagen del ticket (muy clara y legible)</label>
+              <div class="file-drop" id="ticket-dropzone">
+                <input type="file" id="ticket-file" accept="image/*" hidden />
+                <span id="ticket-file-label">Toca aquí para tomar o elegir la foto del ticket</span>
               </div>
+              <div class="ticket-preview-box hidden" id="ticket-preview-box">
+                <img id="ticket-preview-img" alt="Vista previa del ticket" />
+                <button type="button" class="inline-action-link" id="btn-clear-ticket-img">
+                  Quitar foto
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="ticket-note">2. Nota de venta (opcional o referencia de compra)</label>
+              <input type="text" id="ticket-note" placeholder="Ej. Compra semanal sucursal / folio o nota de venta" />
+            </div>
+
+            <div class="form-row">
               <div class="form-group">
-                <label for="ticket-date">Fecha de compra</label>
+                <label for="ticket-date">3. Fecha de compra</label>
                 <input type="date" id="ticket-date" required />
               </div>
+              <div class="form-group">
+                <label for="ticket-pdv">Punto de Venta (PDV)</label>
+                <input type="text" id="ticket-pdv" placeholder="Ej. Chedraui, HEB, Casa Ley, Tienda local" required />
+              </div>
             </div>
 
-            <div class="ticket-items-header">
-              <label>Productos del ticket</label>
-              <button type="button" id="btn-add-product-row" class="btn btn-outline btn-sm">+ Agregar producto</button>
-            </div>
+            <div class="line-items-box">
+              <div class="line-items-header">
+                <label class="group-label">4. Productos comprados (Producto, Cantidad y Precio unitario)</label>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-add-product-row">
+                  + Agregar producto
+                </button>
+              </div>
 
-            <div id="ticket-items-container"></div>
+              <div id="ticket-items-container" class="ticket-items-stack">
+                <div class="ticket-line-row">
+                  <div class="form-group">
+                    <label>Producto</label>
+                    <select class="js-item-product">
+                      <option value="900" data-name="Cubeta de 3 kg" selected>Cubeta de 3 kg (+900 pts)</option>
+                      <option value="350" data-name="Manga pastelera 1 kg">Manga pastelera 1 kg (+350 pts)</option>
+                      <option value="450" data-name="Dispensador térmico + Cartucho 1 kg">Dispensador térmico + Cartucho 1 kg (+450 pts)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Cantidad</label>
+                    <input type="number" class="js-item-qty" min="1" max="50" value="1" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Precio unitario ($)</label>
+                    <input type="number" class="js-item-price" min="0" step="0.01" placeholder="0.00" required />
+                  </div>
+                </div>
+              </div>
 
-            <div class="ticket-summary-bar">
-              <div>
-                <small class="muted">Importe estimado</small>
+              <div class="auto-total-bar">
+                <span>Importe total calculado automáticamente:</span>
                 <strong id="ticket-auto-total">$0.00 MXN</strong>
-              </div>
-              <div>
-                <small class="muted">Puntos estimados</small>
-                <strong id="ticket-auto-points">+0 pts al autorizar</strong>
+                <span class="pts-preview" id="ticket-auto-points">+900 pts al autorizar</span>
               </div>
             </div>
 
-            <div class="form-group">
-              <label for="ticket-note">Folio o nota de venta (opcional)</label>
-              <input type="text" id="ticket-note" placeholder="Ej. Folio #4821" />
-            </div>
-
-            <div class="form-group">
-              <label>Foto del ticket</label>
-              <div id="ticket-dropzone" class="dropzone">
-                <span id="ticket-file-label">Toca aquí para tomar o elegir la foto del ticket</span>
-                <input type="file" id="ticket-file" accept="image/*" class="hidden" />
-              </div>
-              <div id="ticket-preview-box" class="preview-box hidden">
-                <img id="ticket-preview-img" alt="Vista previa del ticket" />
-                <button type="button" id="btn-clear-ticket-img" class="btn btn-danger-outline btn-sm">Quitar foto</button>
-              </div>
-            </div>
-
-            <button type="submit" id="btn-save-ticket" class="btn btn-primary btn-block">Enviar Ticket</button>
+            <button type="submit" class="btn btn-primary btn-block" id="btn-save-ticket">
+              Enviar Ticket a Autorización
+            </button>
           </form>
         </div>
 
         <div class="card">
           <div class="card-header-flex">
-            <div>
-              <h2>Movimientos Recientes</h2>
-              <p class="muted">Historial de puntos y canjes.</p>
-            </div>
-            <div class="filter-pills">
-              <button type="button" class="filter-pill active" data-filter="all">Todos</button>
-              <button type="button" class="filter-pill" data-filter="earned">Ganados</button>
-              <button type="button" class="filter-pill" data-filter="spent">Canjes</button>
-            </div>
+            <h3>Movimientos Recientes</h3>
+            <button type="button" class="btn-link" id="btn-go-catalog">Ver Catálogo &rarr;</button>
           </div>
-          <ul id="history-list" class="history-list">
-            <li class="empty-item">Sin movimientos aún.</li>
+
+          <div class="filter-pills" role="group" aria-label="Filtrar movimientos">
+            <button type="button" class="filter-pill active" data-filter="all">Todos</button>
+            <button type="button" class="filter-pill" data-filter="earned">Tickets (+)</button>
+            <button type="button" class="filter-pill" data-filter="spent">Canjes (-)</button>
+          </div>
+
+          <ul class="history-list" id="history-list">
+            <li class="empty-item">Sin movimientos registrados todavía.</li>
           </ul>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- VISTA MIS PUNTOS -->
-    <section id="view-points" class="view-section hidden">
+  <!-- PERFIL NORMAL: VISTA "MIS PUNTOS" -->
+  <section id="view-points" class="hidden section-pad fade-in">
+    <div class="container">
+      <div class="welcome-banner">
+        <div>
+          <span class="banner-tag">Menú &bull; Mis Puntos</span>
+          <h2>Mis Puntos y Tickets Cargados</h2>
+          <p>Consulta tu saldo autorizado, el estatus de autorización de cada ticket, comentarios del administrador o elimina un ticket.</p>
+        </div>
+        <div class="stats-box">
+          <div class="stat">
+            <span>Saldo Autorizado</span>
+            <strong id="points-view-total" class="text-red">0 pts</strong>
+          </div>
+          <div class="stat-sep"></div>
+          <div class="stat">
+            <span>Nivel Actual</span>
+            <strong id="points-view-level">Nivel 1</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="card level-progress-card">
+        <div class="level-progress-top">
+          <strong>Puntos necesarios para tu siguiente regalo</strong>
+          <span id="points-view-goal-label">Calculando meta de regalo...</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="points-view-bar" style="width: 0%;"></div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header-flex">
           <div>
-            <h1>Mis Puntos y Tickets</h1>
-            <p class="muted">Consulta tu avance y filtra tus comprobantes por fecha.</p>
+            <h3>Historial de Tickets Cargados</h3>
+            <p class="card-desc">Filtra por fechas para revisar si ya fue autorizado tu ticket y ver comentarios del administrador.</p>
           </div>
-          <button type="button" id="btn-points-go-catalog" class="btn btn-primary">Ir al Catálogo</button>
-        </div>
-
-        <div class="points-banner">
-          <div>
-            <small class="muted">Saldo disponible</small>
-            <strong id="points-view-total" class="big-pts">0 pts</strong>
-            <span id="points-view-level" class="pill-tag">Nivel 1</span>
-          </div>
-          <div class="goal-box">
-            <small id="points-view-goal-label" class="muted">Acumula puntos registrando tus tickets.</small>
-            <div class="progress-track">
-              <div id="points-view-bar" class="progress-fill" style="width: 0%;"></div>
-            </div>
-          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-points-go-catalog">
+            Ir al Catálogo de Premios
+          </button>
         </div>
 
         <div class="date-filter-bar">
           <div class="form-group">
-            <label for="filter-date-from">Desde</label>
+            <label for="filter-date-from">Desde la fecha</label>
             <input type="date" id="filter-date-from" />
           </div>
           <div class="form-group">
-            <label for="filter-date-to">Hasta</label>
+            <label for="filter-date-to">Hasta la fecha</label>
             <input type="date" id="filter-date-to" />
           </div>
           <div class="date-filter-actions">
-            <button type="button" id="btn-apply-date-filter" class="btn btn-secondary btn-sm">Filtrar</button>
-            <button type="button" id="btn-clear-date-filter" class="btn btn-outline btn-sm">Limpiar</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-apply-date-filter">Filtrar</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-clear-date-filter">Limpiar</button>
           </div>
         </div>
 
-        <div id="points-tickets-list" class="records-stack"></div>
-      </div>
-    </section>
-
-    <!-- VISTA CATÁLOGO -->
-    <section id="view-catalog" class="view-section hidden">
-      <div class="card">
-        <div class="card-header-flex">
-          <div>
-            <h1>Catálogo de Recompensas</h1>
-            <p class="muted">Canjea tus puntos autorizados por premios y beneficios.</p>
-          </div>
-          <div class="balance-chip">
-            <span>Tus puntos:</span>
-            <strong id="catalog-points">0 pts</strong>
-          </div>
+        <div id="points-tickets-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Aún no has cargado tickets.</p>
         </div>
-
-        <div id="catalog-grid" class="catalog-grid"></div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- VISTA MIS CANJES -->
-    <section id="view-orders" class="view-section hidden">
-      <div class="card">
-        <div class="card-header-flex">
-          <div>
-            <h1>Mis Canjes Solicitados</h1>
-            <p class="muted">Revisa el estado de envío de tus recompensas.</p>
-          </div>
-          <span class="balance-chip">Total: <strong id="orders-count-total">0</strong></span>
-        </div>
-        <div id="orders-list" class="records-stack"></div>
-      </div>
-    </section>
-
-    <!-- VISTA ADMIN -->
-    <section id="view-admin" class="view-section hidden">
-      <div class="card hero-card">
+  <!-- PERFIL NORMAL: CATÁLOGO DE PREMIOS -->
+  <section id="view-catalog" class="hidden section-pad fade-in">
+    <div class="container">
+      <div class="catalog-header">
         <div>
-          <span class="pill-tag">Administración General</span>
-          <h1 id="admin-greeting">Centro de Vigilancia</h1>
-          <p id="admin-subinfo" class="muted"></p>
+          <h2>Canjea tus Puntos por Recompensas</h2>
+          <p>Elige tu recompensa, haz clic en <strong>Continuar</strong> y confirma tu solicitud. Tu dirección principal se usará automáticamente para el envío.</p>
         </div>
-        <div class="hero-actions">
-          <button type="button" id="btn-admin-refresh" class="btn btn-outline">Actualizar Datos</button>
+        <div class="points-pill">
+          Saldo: <strong id="catalog-points">0 pts</strong>
         </div>
       </div>
 
-      <div class="kpi-grid kpi-grid-3">
-        <div class="card kpi-card">
-          <span class="kpi-label">Usuarios Registrados</span>
-          <strong id="admin-kpi-users" class="kpi-value">0</strong>
+      <div class="catalog-grid" id="catalog-grid">
+        <!-- Renderizado dinámicamente desde rewards -->
+      </div>
+    </div>
+  </section>
+
+  <!-- PERFIL NORMAL: VISTA "MIS PEDIDOS" -->
+  <section id="view-orders" class="hidden section-pad fade-in">
+    <div class="container">
+      <div class="welcome-banner">
+        <div>
+          <span class="banner-tag">Menú &bull; Mis Pedidos</span>
+          <h2>Recompensas Solicitadas</h2>
+          <p>Revisa tus recompensas canjeadas, fecha de solicitud, dirección de envío y estatus del pedido.</p>
         </div>
-        <div class="card kpi-card">
-          <span class="kpi-label">Tickets Enviados</span>
-          <strong id="admin-kpi-tickets" class="kpi-value">0</strong>
-        </div>
-        <div class="card kpi-card">
-          <span class="kpi-label">Canjes Solicitados</span>
-          <strong id="admin-kpi-redeems" class="kpi-value">0</strong>
+        <div class="stats-box">
+          <div class="stat">
+            <span>Total Pedidos</span>
+            <strong id="orders-count-total">0</strong>
+          </div>
         </div>
       </div>
 
       <div class="card">
-        <div class="admin-tabs" role="tablist">
+        <div id="orders-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Aún no has solicitado recompensas.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PERFIL ADMIN: CENTRO DE VIGILANCIA SEPARADO -->
+  <section id="view-admin" class="hidden section-pad fade-in">
+    <div class="container">
+      <div class="welcome-banner admin-banner">
+        <div>
+          <span class="banner-tag">Perfil Admin • Vigilancia Global</span>
+          <h2 id="admin-greeting">Centro de Vigilancia</h2>
+          <p id="admin-subinfo">Autorización de tickets, catálogo de regalos, canjes y control de usuarios.</p>
+        </div>
+        <div class="stats-box admin-kpis">
+          <div class="stat">
+            <span>Usuarios</span>
+            <strong id="admin-kpi-users">0</strong>
+          </div>
+          <div class="stat-sep"></div>
+          <div class="stat">
+            <span>Tickets</span>
+            <strong id="admin-kpi-tickets">0</strong>
+          </div>
+          <div class="stat-sep"></div>
+          <div class="stat">
+            <span>Canjes</span>
+            <strong id="admin-kpi-redeems" class="text-red">0</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-toolbar">
+        <div class="filter-pills" role="group" aria-label="Vigilancia por módulo">
           <button type="button" class="filter-pill admin-tab-btn active" data-admin-tab="tickets">Tickets</button>
-          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="products">Productos</button>
-          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="rewards">Catálogo</button>
-          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="redeems">Canjes</button>
-          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="users">Usuarios</button>
+          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="rewards">Catálogo / Regalos</button>
+          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="redeems">Premios / Canjes</button>
+          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="users">Usuarios y Roles</button>
         </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-admin-refresh">
+          Actualizar vigilancia
+        </button>
+      </div>
 
-        <!-- PANEL TICKETS -->
-        <div id="admin-tickets-panel">
-          <h2>Revisión y Autorización de Tickets</h2>
-          <div id="admin-tickets-list" class="records-stack"></div>
+      <div class="card" id="admin-tickets-panel">
+        <h3>Autorización y Control de Tickets</h3>
+        <p class="card-desc">Revisa los tickets de los participantes, consulta la imagen, agrega comentarios y autorízalos para acreditar los puntos.</p>
+        <div id="admin-tickets-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Cargando tickets...</p>
         </div>
+      </div>
 
-        <!-- PANEL PRODUCTOS PARA REGISTRO -->
-        <div id="admin-products-panel" class="hidden">
-          <h2>Productos Disponibles para Registro de Tickets</h2>
-          <p class="muted">Agrega nuevos productos, edita los puntos por unidad o elimina productos del selector de tickets.</p>
+      <div class="card hidden" id="admin-rewards-panel">
+        <h3>Añadir y Gestionar Regalos del Catálogo</h3>
+        <p class="card-desc">Crea nuevos premios con imagen y valor en puntos, o elimina regalos existentes.</p>
 
-          <form id="admin-add-product-form" class="form-row-2" novalidate>
-            <div class="form-group">
-              <label for="product-name-input">Nombre del producto</label>
-              <input type="text" id="product-name-input" placeholder="Ej. Nutella 750 g / Cubeta 5 kg" required />
-            </div>
-            <div class="form-group">
-              <label for="product-points-input">Puntos por unidad</label>
-              <input type="number" id="product-points-input" min="1" step="1" placeholder="Ej. 300" required />
-            </div>
-            <div class="form-group full-span">
-              <button type="submit" id="btn-save-new-product" class="btn btn-primary">Agregar Producto al Registro</button>
-            </div>
-          </form>
-
-          <div id="admin-products-list" class="records-stack"></div>
-        </div>
-
-        <!-- PANEL CATÁLOGO -->
-        <div id="admin-rewards-panel" class="hidden">
-          <h2>Administrar Catálogo de Regalos</h2>
-          <form id="admin-add-reward-form" class="form-row-2" novalidate>
+        <form id="admin-add-reward-form" class="line-items-box" novalidate>
+          <div class="form-row">
             <div class="form-group">
               <label for="reward-title-input">Nombre del regalo</label>
-              <input type="text" id="reward-title-input" placeholder="Ej. Batidora de mano" required />
+              <input type="text" id="reward-title-input" placeholder="Ej. Cafetera Nutella Edición Especial" required />
             </div>
             <div class="form-group">
-              <label for="reward-points-input">Costo en puntos</label>
-              <input type="number" id="reward-points-input" min="1" step="1" placeholder="Ej. 4500" required />
+              <label for="reward-points-input">Valor en puntos</label>
+              <input type="number" id="reward-points-input" min="1" step="1" placeholder="Ej. 3500" required />
             </div>
+          </div>
+
+          <div class="form-row">
             <div class="form-group">
               <label for="reward-tier-input">Categoría / Nivel</label>
-              <input type="text" id="reward-tier-input" placeholder="Ej. 4 a 9 Meses • Producto" />
+              <input type="text" id="reward-tier-input" placeholder="Ej. Promocionales • Edición Limitada" />
             </div>
             <div class="form-group">
-              <label for="reward-image-url">URL de imagen (opcional)</label>
-              <input type="url" id="reward-image-url" placeholder="https://..." />
-            </div>
-            <div class="form-group">
-              <label for="reward-desc-input">Descripción</label>
-              <input type="text" id="reward-desc-input" placeholder="Detalle breve de la recompensa" />
-            </div>
-            <div class="form-group">
-              <label for="reward-image-file">O subir imagen</label>
+              <label for="reward-image-file">Imagen del regalo (archivo o URL)</label>
               <input type="file" id="reward-image-file" accept="image/*" />
             </div>
-            <div class="form-group full-span">
-              <button type="submit" id="btn-save-new-reward" class="btn btn-primary">Guardar Regalo</button>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="reward-desc-input">Descripción del regalo</label>
+              <input type="text" id="reward-desc-input" placeholder="Describe qué incluye el premio" required />
             </div>
-          </form>
+            <div class="form-group">
+              <label for="reward-image-url">URL de imagen (opcional si subes archivo)</label>
+              <input type="url" id="reward-image-url" placeholder="https://ejemplo.com/regalo.jpg" />
+            </div>
+          </div>
 
-          <div id="admin-rewards-list" class="records-stack"></div>
-        </div>
+          <button type="submit" class="btn btn-primary btn-sm" id="btn-save-new-reward">
+            + Añadir Regalo al Catálogo
+          </button>
+        </form>
 
-        <!-- PANEL CANJES -->
-        <div id="admin-redeems-panel" class="hidden">
-          <h2>Solicitudes de Canje</h2>
-          <div id="admin-redeems-list" class="records-stack"></div>
-        </div>
-
-        <!-- PANEL USUARIOS -->
-        <div id="admin-users-panel" class="hidden">
-          <h2>Usuarios Registrados y Roles</h2>
-          <div id="admin-users-list" class="records-stack"></div>
+        <div id="admin-rewards-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Cargando regalos...</p>
         </div>
       </div>
-    </section>
-  </main>
 
-  <!-- MODAL MIS TICKETS -->
-  <div id="tickets-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
+      <div class="card hidden" id="admin-redeems-panel">
+        <h3>Vigilancia y Control de Premios / Canjes</h3>
+        <p class="card-desc">Revisa direcciones de envío, verifica entregas o elimina canjes.</p>
+        <div id="admin-redeems-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Cargando canjes...</p>
+        </div>
+      </div>
+
+      <div class="card hidden" id="admin-users-panel">
+        <h3>Gestión de Usuarios y Roles</h3>
+        <p class="card-desc">Consulta todos los usuarios registrados, cambia su rol (Participante / Admin) o elimina cuentas.</p>
+        <div id="admin-users-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Cargando usuarios...</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VENTANA EMERGENTE (MODAL) DE TICKETS REGISTRADOS -->
+  <div class="modal-backdrop hidden" id="tickets-modal" role="dialog" aria-modal="true" aria-labelledby="tickets-modal-title">
+    <div class="modal-dialog slide-up">
       <div class="modal-header">
-        <h3>Mis Tickets Registrados</h3>
-        <button type="button" id="btn-close-tickets-modal" class="modal-close" aria-label="Cerrar">&times;</button>
+        <div>
+          <h3 id="tickets-modal-title">Mis Tickets Registrados</h3>
+          <p class="modal-subtitle">Estatus de autorización, comentarios del administrador y puntos.</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btn-close-tickets-modal" aria-label="Cerrar ventana">
+          &times;
+        </button>
       </div>
-      <div id="tickets-modal-list" class="modal-body records-stack"></div>
+
+      <div class="modal-body" id="tickets-modal-list">
+        <p class="empty-modal-msg">Aún no has registrado tickets.</p>
+      </div>
+
       <div class="modal-footer">
-        <button type="button" id="btn-close-tickets-footer" class="btn btn-outline">Cerrar</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-close-tickets-footer">
+          Cerrar
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL FOTO -->
-  <div id="photo-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
+  <!-- VENTANA EMERGENTE (MODAL) PARA VER FOTO DEL TICKET -->
+  <div class="modal-backdrop photo-modal-backdrop hidden" id="photo-modal" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
+    <div class="modal-dialog photo-modal-dialog slide-up">
       <div class="modal-header">
         <div>
           <h3 id="photo-modal-title">Foto del Ticket</h3>
-          <small id="photo-modal-meta" class="muted"></small>
+          <p class="modal-subtitle" id="photo-modal-meta">Comprobante de compra</p>
         </div>
-        <button type="button" id="btn-close-photo-modal" class="modal-close" aria-label="Cerrar">&times;</button>
+        <button type="button" class="modal-close-btn" id="btn-close-photo-modal" aria-label="Cerrar foto">
+          &times;
+        </button>
       </div>
+
       <div class="modal-body photo-modal-body">
-        <img id="photo-modal-img" class="photo-modal-img hidden" alt="Comprobante de ticket" />
-        <p id="photo-modal-filename" class="muted"></p>
+        <img id="photo-modal-img" class="photo-modal-img" alt="Foto ampliada del ticket" />
+        <p class="photo-modal-caption" id="photo-modal-filename"></p>
       </div>
+
       <div class="modal-footer">
-        <button type="button" id="btn-close-photo-footer" class="btn btn-outline">Cerrar</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-close-photo-footer">
+          Cerrar
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL CANJE -->
-  <div id="redeem-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
+  <!-- VENTANA EMERGENTE (MODAL) PARA CANJE, ENVÍO Y CONFIRMACIÓN -->
+  <div class="modal-backdrop redeem-modal-backdrop hidden" id="redeem-modal" role="dialog" aria-modal="true" aria-labelledby="redeem-modal-title">
+    <div class="confetti-layer hidden" id="confetti-layer" aria-hidden="true"></div>
+
+    <div class="modal-dialog redeem-modal-dialog slide-up">
       <div class="modal-header">
-        <h3 id="redeem-modal-title">Confirmar Solicitud de Recompensa</h3>
-        <button type="button" id="btn-close-redeem-modal" class="modal-close" aria-label="Cerrar">&times;</button>
+        <div>
+          <h3 id="redeem-modal-title">Confirmar Solicitud de Recompensa</h3>
+          <p class="modal-subtitle" id="redeem-modal-reward-info">Premio seleccionado</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btn-close-redeem-modal" aria-label="Cerrar ventana">
+          &times;
+        </button>
       </div>
+
       <form id="redeem-shipping-form" class="modal-body" novalidate>
-        <p><strong id="redeem-modal-reward-info"></strong></p>
-        <p class="muted">Costo: <strong id="redeem-cost-label">0 pts</strong> &bull; Saldo restante: <strong id="redeem-after-label">0 pts</strong></p>
+        <div class="redeem-summary-banner" id="redeem-summary-banner">
+          <span>Puntos a descontar: <strong id="redeem-cost-label">0 pts</strong></span>
+          <span>Saldo tras confirmar: <strong id="redeem-after-label">0 pts</strong></span>
+        </div>
 
         <div class="form-group">
-          <label for="redeem-address">Dirección de envío</label>
-          <input type="text" id="redeem-address" required />
+          <label for="redeem-address">Dirección principal para envío (utilizada automáticamente)</label>
+          <input type="text" id="redeem-address" placeholder="Calle, número exterior/interior, colonia, ciudad y estado" required />
+          <small class="field-hint">
+            Importante: tu dirección principal será la utilizada automáticamente para los envíos.
+          </small>
         </div>
-        <div class="form-row-2">
+
+        <div class="form-row">
           <div class="form-group">
-            <label for="redeem-zip">Código postal</label>
-            <input type="text" id="redeem-zip" required />
+            <label for="redeem-zip">Código Postal</label>
+            <input type="text" id="redeem-zip" placeholder="Ej. 53100" maxlength="10" required />
           </div>
           <div class="form-group">
             <label for="redeem-phone">Teléfono / WhatsApp de entrega</label>
-            <input type="tel" id="redeem-phone" required />
+            <input type="tel" id="redeem-phone" placeholder="+52 55 1234 5678" required />
           </div>
         </div>
+
         <div class="form-group">
-          <label for="redeem-notes">Referencias (opcional)</label>
-          <input type="text" id="redeem-notes" placeholder="Entre calles, color de fachada..." />
-        </div>
-        <div class="form-group">
-          <label for="redeem-notify-target">WhatsApp para notificar envío (opcional)</label>
-          <input type="tel" id="redeem-notify-target" placeholder="Ej. 5512345678" />
+          <label for="redeem-notes">Referencias o detalles adicionales (opcional)</label>
+          <input type="text" id="redeem-notes" placeholder="Ej. Fachada gris, horario de 10:00 a 18:00, quién recibe" />
         </div>
 
-        <div id="redeem-alert-box" class="redeem-alert hidden">
-          <strong id="redeem-congrats-title"></strong>
+        <div class="form-group">
+          <label for="redeem-notify-target">Avisar por WhatsApp al responsable (opcional)</label>
+          <input type="tel" id="redeem-notify-target" placeholder="Número del encargado o logística (ej. +52 55...)" />
+        </div>
+
+        <div class="redeem-alert-box hidden" id="redeem-alert-box">
+          <strong class="congrats-heading" id="redeem-congrats-title">¡Felicidades por tu canje!</strong>
           <p id="redeem-alert-text"></p>
-          <a id="redeem-wa-link" class="btn btn-secondary btn-sm hidden" target="_blank" rel="noopener noreferrer">Notificar por WhatsApp</a>
+          <a id="redeem-wa-link" class="btn btn-secondary btn-sm hidden" target="_blank" rel="noopener noreferrer">
+            Enviar aviso por WhatsApp
+          </a>
         </div>
 
-        <div class="modal-footer">
-          <button type="button" id="btn-cancel-redeem" class="btn btn-outline">Cancelar</button>
-          <button type="submit" id="btn-confirm-redeem" class="btn btn-primary">Confirmar Canje</button>
+        <div class="modal-footer modal-footer-inline">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-redeem">
+            Cerrar
+          </button>
+          <button type="submit" class="btn btn-primary btn-sm" id="btn-confirm-redeem">
+            Confirmar Solicitud
+          </button>
         </div>
       </form>
     </div>
   </div>
 
-  <script type="module" src="app.js"></script>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <footer class="footer">
+    <div class="container">
+      <p>Nutella Contigo • Plan de Lealtad | Yello MKT Group</p>
+    </div>
+  </footer>
+
+  <script type="module" src="./app.js?v=11"></script>
 </body>
 </html>
