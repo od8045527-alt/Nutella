@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" href="https://od8045527-alt.github.io/Nutella/nutella_logo.png?v=11" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=11" />
+  <link rel="stylesheet" href="./styles.css?v=12" />
 </head>
 <body>
 
@@ -253,8 +253,8 @@
 
       <div class="card level-progress-card">
         <div class="level-progress-top">
-          <strong id="dash-next-level-title">Progreso al siguiente nivel</strong>
-          <span id="dash-progress-label">0 / 4,000 pts (0%)</span>
+          <strong id="dash-next-level-title">Progreso al siguiente regalo</strong>
+          <span id="dash-progress-label">0 / 2,500 pts (0%)</span>
         </div>
         <div class="progress-track">
           <div class="progress-fill" id="dash-points-bar" style="width: 0%;"></div>
@@ -297,9 +297,15 @@
               </div>
             </div>
 
-            <div class="form-group">
-              <label for="ticket-note">2. Nota de venta (opcional o referencia de compra)</label>
-              <input type="text" id="ticket-note" placeholder="Ej. Compra semanal sucursal / folio o nota de venta" />
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ticket-folio">2. Folio o número de ticket (recomendado)</label>
+                <input type="text" id="ticket-folio" placeholder="Ej. TK-884920 o 00142" />
+              </div>
+              <div class="form-group">
+                <label for="ticket-note">Nota de venta (opcional)</label>
+                <input type="text" id="ticket-note" placeholder="Ej. Compra semanal / sucursal" />
+              </div>
             </div>
 
             <div class="form-row">
@@ -519,14 +525,28 @@
           <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="redeems">Premios / Canjes</button>
           <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="users">Usuarios y Roles</button>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-admin-refresh">
-          Actualizar vigilancia
-        </button>
+        <div class="admin-toolbar-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-export-tickets-csv">CSV Tickets</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-export-redeems-csv">CSV Canjes</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-export-users-csv">CSV Usuarios</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-admin-refresh">Actualizar</button>
+        </div>
       </div>
 
       <div class="card" id="admin-tickets-panel">
         <h3>Autorización y Control de Tickets</h3>
-        <p class="card-desc">Revisa los tickets de los participantes, consulta la imagen, agrega comentarios y autorízalos para acreditar los puntos.</p>
+        <p class="card-desc">Revisa los tickets de los participantes, consulta la imagen, ajusta puntos si aplica, agrega comentarios y autorízalos.</p>
+
+        <div class="admin-filter-row">
+          <input type="search" id="admin-ticket-search" class="admin-search-input" placeholder="Buscar por participante, correo, PDV, folio o producto..." />
+          <div class="filter-pills admin-subfilters" role="group" aria-label="Filtrar tickets por estatus">
+            <button type="button" class="filter-pill js-admin-tk-filter active" data-status="all">Todos</button>
+            <button type="button" class="filter-pill js-admin-tk-filter" data-status="pending">Pendientes</button>
+            <button type="button" class="filter-pill js-admin-tk-filter" data-status="authorized">Autorizados</button>
+            <button type="button" class="filter-pill js-admin-tk-filter" data-status="rejected">No autorizados</button>
+          </div>
+        </div>
+
         <div id="admin-tickets-list" class="admin-items-stack">
           <p class="empty-modal-msg">Cargando tickets...</p>
         </div>
@@ -534,7 +554,7 @@
 
       <div class="card hidden" id="admin-products-panel">
         <h3>Añadir y Gestionar Productos y Puntos</h3>
-        <p class="card-desc">Agrega productos participantes y define cuántos puntos otorgan por unidad al autorizar un ticket.</p>
+        <p class="card-desc">Agrega productos participantes, edita sus puntos por unidad o elimina productos existentes.</p>
 
         <form id="admin-add-product-form" class="line-items-box" novalidate>
           <div class="form-row">
@@ -608,7 +628,17 @@
 
       <div class="card hidden" id="admin-redeems-panel">
         <h3>Vigilancia y Control de Premios / Canjes</h3>
-        <p class="card-desc">Revisa direcciones de envío, verifica entregas o elimina canjes.</p>
+        <p class="card-desc">Filtra o busca canjes, revisa direcciones de envío, verifica entregas o elimina canjes.</p>
+
+        <div class="admin-filter-row">
+          <input type="search" id="admin-redeem-search" class="admin-search-input" placeholder="Buscar por premio, usuario, CP o dirección..." />
+          <div class="filter-pills admin-subfilters" role="group" aria-label="Filtrar canjes por estatus">
+            <button type="button" class="filter-pill js-admin-rd-filter active" data-status="all">Todos</button>
+            <button type="button" class="filter-pill js-admin-rd-filter" data-status="pending">Solicitados</button>
+            <button type="button" class="filter-pill js-admin-rd-filter" data-status="verified">Verificados</button>
+          </div>
+        </div>
+
         <div id="admin-redeems-list" class="admin-items-stack">
           <p class="empty-modal-msg">Cargando canjes...</p>
         </div>
@@ -753,6 +783,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=11"></script>
+  <script type="module" src="./app.js?v=12"></script>
 </body>
 </html>
