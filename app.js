@@ -1,9 +1,9 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
   getFirestore,
   doc,
@@ -17,21 +17,29 @@ import {
   getDocs,
   onSnapshot,
   serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-// Reemplaza con los datos reales de tu consola de Firebase
 const firebaseConfig = {
-  apiKey: "TU_API_KEY",
-  authDomain: "TU_PROYECTO.firebaseapp.com",
-  projectId: "TU_PROYECTO",
-  storageBucket: "TU_PROYECTO.appspot.com",
-  messagingSenderId: "TU_SENDER_ID",
-  appId: "TU_APP_ID"
+  apiKey: "AIzaSyBLeGTPvLCmpJhyx2Hhjfj2Ke7I9eEgmAQ",
+  authDomain: "nutella-3b402.firebaseapp.com",
+  projectId: "nutella-3b402",
+  storageBucket: "nutella-3b402.firebasestorage.app",
+  messagingSenderId: "865807841795",
+  appId: "1:865807841795:web:7d4c5ff711e67af21e6c36",
+  measurementId: "G-0L2JYZSTP1"
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+let app = null;
+let auth = null;
+let db = null;
+
+try {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+} catch (err) {
+  console.error("Error inicializando Firebase:", err);
+}
 
 const DEFAULT_PROFILE = "participante";
 const LOCAL_USERS_KEY = "nutella_contigo_users_v1";
@@ -39,29 +47,7 @@ const LOCAL_MOVES_KEY = "nutella_contigo_moves_v1";
 const LOCAL_TICKETS_KEY = "nutella_contigo_tickets_v1";
 const LOCAL_REDEEMS_KEY = "nutella_contigo_redeems_v1";
 const LOCAL_REWARDS_KEY = "nutella_contigo_rewards_v1";
-const LOCAL_PRODUCTS_KEY = "nutella_contigo_ticket_products_v1";
 const SESSION_USER_KEY = "nutella_contigo_active_user_v1";
-
-const DEFAULT_TICKET_PRODUCTS = [
-  {
-    id: "default_pr_1",
-    name: "Cubeta de 3 kg",
-    points: 900,
-    ts: 1000
-  },
-  {
-    id: "default_pr_2",
-    name: "Manga pastelera 1 kg",
-    points: 350,
-    ts: 2000
-  },
-  {
-    id: "default_pr_3",
-    name: "Dispensador térmico + Cartucho 1 kg",
-    points: 450,
-    ts: 3000
-  }
-];
 
 const DEFAULT_REWARDS = [
   {
@@ -239,46 +225,6 @@ function persistActiveSession(userObj) {
   } catch (e) {
     console.warn("No se pudo actualizar sesión activa:", e);
   }
-}
-
-function readLocalProducts() {
-  try {
-    const raw = localStorage.getItem(LOCAL_PRODUCTS_KEY);
-    if (!raw) {
-      localStorage.setItem(LOCAL_PRODUCTS_KEY, JSON.stringify(DEFAULT_TICKET_PRODUCTS));
-      return [...DEFAULT_TICKET_PRODUCTS];
-    }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length ? parsed : [...DEFAULT_TICKET_PRODUCTS];
-  } catch {
-    return [...DEFAULT_TICKET_PRODUCTS];
-  }
-}
-
-function writeLocalProducts(list) {
-  try {
-    localStorage.setItem(LOCAL_PRODUCTS_KEY, JSON.stringify(list));
-  } catch (e) {
-    console.warn("No se pudo guardar productos locales:", e);
-  }
-}
-
-function getTicketProducts() {
-  const list = window.__ticketProducts && window.__ticketProducts.length
-    ? window.__ticketProducts
-    : readLocalProducts();
-  return [...list].sort((a, b) => (a.ts || 0) - (b.ts || 0));
-}
-
-function buildProductOptionsHtml(selectedIndex = 0) {
-  const products = getTicketProducts();
-  return products
-    .map((p, idx) => {
-      const pts = Number(p.points || 0);
-      const safeName = String(p.name || "Producto").replace(/"/g, "&quot;");
-      return `<option value="${pts}" data-name="${safeName}" ${idx === selectedIndex ? "selected" : ""}>${p.name} (+${pts.toLocaleString()} pts)</option>`;
-    })
-    .join("");
 }
 
 function readLocalRewards() {
@@ -552,32 +498,6 @@ function updateTicketAutoTotals() {
   if (ptsEl) ptsEl.textContent = `+${totalPoints.toLocaleString()} pts al autorizar`;
 }
 
-function refreshTicketProductSelects() {
-  const container = document.getElementById("ticket-items-container");
-  if (!container) return;
-
-  const rows = Array.from(container.querySelectorAll(".ticket-line-row"));
-  if (!rows.length) {
-    resetTicketFormItems();
-    return;
-  }
-
-  rows.forEach((row, rowIdx) => {
-    const sel = row.querySelector(".js-item-product");
-    if (!sel) return;
-    const prevName = sel.options?.[sel.selectedIndex]?.getAttribute("data-name") || "";
-    sel.innerHTML = buildProductOptionsHtml(rowIdx === 0 ? 0 : -1);
-    if (prevName) {
-      const matchedOpt = Array.from(sel.options).find(
-        (opt) => opt.getAttribute("data-name") === prevName
-      );
-      if (matchedOpt) sel.value = matchedOpt.value;
-    }
-  });
-
-  updateTicketAutoTotals();
-}
-
 function addProductLineRow() {
   const container = document.getElementById("ticket-items-container");
   if (!container) return;
@@ -588,7 +508,9 @@ function addProductLineRow() {
     <div class="form-group">
       <label>Producto</label>
       <select class="js-item-product">
-        ${buildProductOptionsHtml(0)}
+        <option value="900" data-name="Cubeta de 3 kg" selected>Cubeta de 3 kg (+900 pts)</option>
+        <option value="350" data-name="Manga pastelera 1 kg">Manga pastelera 1 kg (+350 pts)</option>
+        <option value="450" data-name="Dispensador térmico + Cartucho 1 kg">Dispensador térmico + Cartucho 1 kg (+450 pts)</option>
       </select>
     </div>
     <div class="form-group">
@@ -628,7 +550,9 @@ function resetTicketFormItems() {
       <div class="form-group">
         <label>Producto</label>
         <select class="js-item-product">
-          ${buildProductOptionsHtml(0)}
+          <option value="900" data-name="Cubeta de 3 kg" selected>Cubeta de 3 kg (+900 pts)</option>
+          <option value="350" data-name="Manga pastelera 1 kg">Manga pastelera 1 kg (+350 pts)</option>
+          <option value="450" data-name="Dispensador térmico + Cartucho 1 kg">Dispensador térmico + Cartucho 1 kg (+450 pts)</option>
         </select>
       </div>
       <div class="form-group">
@@ -1239,14 +1163,12 @@ function renderAdminDashboard() {
   const redeems = [...(window.__adminRedeems || readAllLocalRedeems())].sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const users = window.__adminUsers || Object.values(readLocalUsers());
   const rewards = getActiveRewards();
-  const products = getTicketProducts();
 
   document.getElementById("admin-kpi-users").textContent = String(users.length);
   document.getElementById("admin-kpi-tickets").textContent = String(tickets.length);
   document.getElementById("admin-kpi-redeems").textContent = String(redeems.length);
 
   renderAdminTickets(tickets);
-  renderAdminProductsList(products);
   renderAdminRewardsList(rewards);
   renderAdminRedeems(redeems);
   renderAdminUsers(users);
@@ -1261,13 +1183,12 @@ function startRealtimeSync(userId, isAdmin) {
     (snap) => {
       if (!snap.exists() || !currentUser || currentUser.id !== userId) return;
       const data = snap.data();
-      const nextPts = Number(data.points ?? currentUser.points ?? 0);
       currentUser = {
         ...currentUser,
         ...data,
         id: userId,
-        points: nextPts,
-        level: data.level || calculateLevel(nextPts)
+        points: Number(data.points ?? currentUser.points ?? 0),
+        level: data.level || calculateLevel(Number(data.points ?? currentUser.points ?? 0))
       };
       saveLocalUser(currentUser);
       renderSessionUI();
@@ -1275,33 +1196,11 @@ function startRealtimeSync(userId, isAdmin) {
     (err) => console.warn("Sync perfil omitido:", err?.code || err)
   );
 
-  const unsubProducts = onSnapshot(
-    collection(db, "ticket_products"),
-    (snap) => {
-      if (snap.empty) {
-        if (!window.__ticketProducts?.length) {
-          window.__ticketProducts = readLocalProducts();
-        }
-      } else {
-        const cloudProducts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        window.__ticketProducts = cloudProducts;
-        writeLocalProducts(cloudProducts);
-      }
-      refreshTicketProductSelects();
-      if (currentUser && isAdminUser(currentUser)) {
-        renderAdminProductsList(getTicketProducts());
-      }
-    },
-    (err) => console.warn("Sync productos omitido:", err?.code || err)
-  );
-
   const unsubRewards = onSnapshot(
     collection(db, "rewards"),
     (snap) => {
       if (snap.empty) {
-        if (!window.__catalogRewards?.length) {
-          window.__catalogRewards = readLocalRewards();
-        }
+        window.__catalogRewards = readLocalRewards();
       } else {
         const cloudRewards = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         window.__catalogRewards = cloudRewards;
@@ -1397,7 +1296,7 @@ function startRealtimeSync(userId, isAdmin) {
     (err) => console.warn("Sync pedidos usuario omitido:", err?.code || err)
   );
 
-  realtimeUnsubs.push(unsubProfile, unsubProducts, unsubRewards, unsubUserTickets, unsubUserMovements, unsubUserRedeems);
+  realtimeUnsubs.push(unsubProfile, unsubRewards, unsubUserTickets, unsubUserMovements, unsubUserRedeems);
 
   if (isAdmin) {
     const unsubAllTickets = onSnapshot(
@@ -1486,8 +1385,7 @@ async function enterSessionWithData(existingData, payload) {
   saveLocalUser(currentUser);
   persistActiveSession(currentUser);
   setTicketDateDefault();
-  window.__ticketProducts = readLocalProducts();
-  refreshTicketProductSelects();
+  updateTicketAutoTotals();
 
   window.__catalogRewards = readLocalRewards();
   renderCatalogGrid();
@@ -2264,121 +2162,6 @@ async function deleteTicketAdmin(ticket) {
   showToast(`Ticket "${ticket.product}" eliminado.`);
 }
 
-async function handleAddProductSubmit(e) {
-  e.preventDefault();
-  e.stopPropagation();
-  if (!currentUser || !isAdminUser(currentUser)) return;
-
-  const nameInput = document.getElementById("product-name-input");
-  const pointsInput = document.getElementById("product-points-input");
-  const name = (nameInput?.value || "").trim();
-  const points = parseInt(pointsInput?.value || "0", 10);
-
-  if (!name) {
-    showToast("Ingresa el nombre del producto.");
-    return;
-  }
-  if (!points || points <= 0) {
-    showToast("Ingresa un valor de puntos por unidad mayor a 0.");
-    return;
-  }
-
-  const btn = document.getElementById("btn-save-new-product");
-  if (btn) btn.disabled = true;
-
-  try {
-    const productId = `pr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const newProduct = {
-      id: productId,
-      name,
-      points,
-      ts: Date.now()
-    };
-
-    const currentList = getTicketProducts();
-    const updated = [...currentList, newProduct];
-    window.__ticketProducts = updated;
-    writeLocalProducts(updated);
-    refreshTicketProductSelects();
-    renderAdminProductsList(updated);
-
-    if (db) {
-      try {
-        await setDoc(doc(db, "ticket_products", productId), {
-          ...newProduct,
-          createdAt: serverTimestamp()
-        });
-      } catch (cloudErr) {
-        console.warn("Producto guardado localmente:", cloudErr?.code || cloudErr);
-      }
-    }
-
-    document.getElementById("admin-add-product-form")?.reset();
-    showToast(`Producto "${name}" (+${points.toLocaleString()} pts) agregado al registro.`);
-  } catch (err) {
-    console.error(err);
-    showToast("Error al agregar el producto.");
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-
-async function updateProductPointsAdmin(product, nextPointsVal) {
-  if (!currentUser || !isAdminUser(currentUser) || !product) return;
-  const pts = parseInt(String(nextPointsVal || "0"), 10);
-  if (!pts || pts <= 0) {
-    showToast("Los puntos por unidad deben ser mayores a 0.");
-    return;
-  }
-
-  const updated = getTicketProducts().map((p) =>
-    p.id === product.id ? { ...p, points: pts } : p
-  );
-  window.__ticketProducts = updated;
-  writeLocalProducts(updated);
-  refreshTicketProductSelects();
-  renderAdminProductsList(updated);
-
-  if (db && product.id && !String(product.id).startsWith("default_")) {
-    try {
-      await updateDoc(doc(db, "ticket_products", product.id), {
-        points: pts,
-        updatedAt: serverTimestamp()
-      });
-    } catch (e) {
-      console.warn("Error actualizando puntos del producto en Firestore:", e?.code || e);
-    }
-  }
-
-  showToast(`Puntos de "${product.name}" actualizados a +${pts.toLocaleString()} pts.`);
-}
-
-async function deleteProductAdmin(product) {
-  if (!currentUser || !isAdminUser(currentUser) || !product) return;
-
-  const currentList = getTicketProducts();
-  if (currentList.length <= 1) {
-    showToast("Debe quedar al menos un producto habilitado para el registro.");
-    return;
-  }
-
-  const updated = currentList.filter((p) => p.id !== product.id);
-  window.__ticketProducts = updated;
-  writeLocalProducts(updated);
-  refreshTicketProductSelects();
-  renderAdminProductsList(updated);
-
-  if (db && product.id && !String(product.id).startsWith("default_")) {
-    try {
-      await deleteDoc(doc(db, "ticket_products", product.id));
-    } catch (e) {
-      console.warn("Error eliminando producto en Firestore:", e?.code || e);
-    }
-  }
-
-  showToast(`Producto "${product.name}" eliminado del registro.`);
-}
-
 async function handleAddRewardSubmit(e) {
   e.preventDefault();
   e.stopPropagation();
@@ -2688,50 +2471,6 @@ function renderAdminTickets(tickets) {
   });
 }
 
-function renderAdminProductsList(productsList) {
-  const container = document.getElementById("admin-products-list");
-  if (!container) return;
-
-  if (!productsList.length) {
-    container.innerHTML = '<p class="empty-modal-msg">No hay productos configurados para el registro.</p>';
-    return;
-  }
-
-  container.innerHTML = "";
-  productsList.forEach((pr) => {
-    const card = document.createElement("div");
-    card.className = "admin-record-card";
-
-    card.innerHTML = `
-      <div class="admin-record-main">
-        <strong>${pr.name}</strong>
-        <div class="admin-record-meta">Acredita +${Number(pr.points || 0).toLocaleString()} puntos por unidad al autorizar ticket</div>
-        <div class="admin-comment-box">
-          <input type="number" min="1" step="1" class="admin-comment-input js-admin-pr-pts" value="${Number(pr.points || 0)}" aria-label="Puntos por unidad" />
-          <button type="button" class="btn btn-secondary btn-sm js-admin-pr-update">
-            Guardar puntos
-          </button>
-        </div>
-      </div>
-      <div class="admin-record-actions">
-        <button type="button" class="btn btn-danger-outline btn-sm js-admin-pr-delete">
-          Eliminar
-        </button>
-      </div>
-    `;
-
-    const ptsInput = card.querySelector(".js-admin-pr-pts");
-    card.querySelector(".js-admin-pr-update")?.addEventListener("click", () => {
-      updateProductPointsAdmin(pr, ptsInput?.value);
-    });
-    card.querySelector(".js-admin-pr-delete")?.addEventListener("click", () => {
-      deleteProductAdmin(pr);
-    });
-
-    container.appendChild(card);
-  });
-}
-
 function renderAdminRewardsList(rewardsList) {
   const container = document.getElementById("admin-rewards-list");
   if (!container) return;
@@ -2861,7 +2600,6 @@ async function loadAdminData() {
   let redeems = readAllLocalRedeems();
   let users = Object.values(readLocalUsers());
   let rewards = readLocalRewards();
-  let products = readLocalProducts();
 
   if (db) {
     try {
@@ -2883,17 +2621,6 @@ async function loadAdminData() {
       if (cloudTk.length) tickets = cloudTk;
     } catch (e) {
       console.warn("Error cargando tickets admin:", e?.code || e);
-    }
-
-    try {
-      const prSnap = await getDocs(collection(db, "ticket_products"));
-      const cloudPr = prSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      if (cloudPr.length) {
-        products = cloudPr;
-        writeLocalProducts(cloudPr);
-      }
-    } catch (e) {
-      console.warn("Error cargando productos admin:", e?.code || e);
     }
 
     try {
@@ -2932,11 +2659,9 @@ async function loadAdminData() {
   }
 
   window.__adminTickets = tickets;
-  window.__ticketProducts = products;
   window.__catalogRewards = rewards;
   window.__adminRedeems = redeems;
   window.__adminUsers = users;
-  refreshTicketProductSelects();
   renderAdminDashboard();
 }
 
@@ -3136,17 +2861,6 @@ function renderSessionUI() {
   renderCatalogGrid();
 }
 
-function resyncActiveSession() {
-  if (!currentUser) return;
-  const adminFlag = isAdminUser(currentUser);
-  startRealtimeSync(currentUser.id, adminFlag);
-  if (adminFlag) {
-    loadAdminData();
-  } else {
-    Promise.all([loadMovements(), loadTickets()]);
-  }
-}
-
 function bindEvents() {
   document.getElementById("btn-brand-home").addEventListener("click", () => {
     if (!currentUser) {
@@ -3202,14 +2916,12 @@ function bindEvents() {
       btn.classList.add("active");
       const tab = btn.getAttribute("data-admin-tab");
       document.getElementById("admin-tickets-panel").classList.toggle("hidden", tab !== "tickets");
-      document.getElementById("admin-products-panel").classList.toggle("hidden", tab !== "products");
       document.getElementById("admin-rewards-panel").classList.toggle("hidden", tab !== "rewards");
       document.getElementById("admin-redeems-panel").classList.toggle("hidden", tab !== "redeems");
       document.getElementById("admin-users-panel").classList.toggle("hidden", tab !== "users");
     });
   });
   document.getElementById("btn-admin-refresh").addEventListener("click", loadAdminData);
-  document.getElementById("admin-add-product-form")?.addEventListener("submit", handleAddProductSubmit);
   document.getElementById("admin-add-reward-form")?.addEventListener("submit", handleAddRewardSubmit);
 
   document.getElementById("btn-open-tickets-modal").addEventListener("click", openTicketsModal);
@@ -3250,6 +2962,10 @@ function bindEvents() {
   document.getElementById("ticket-file").addEventListener("change", handleTicketFileChange);
   document.getElementById("btn-clear-ticket-img").addEventListener("click", clearTicketPhoto);
   document.getElementById("btn-add-product-row")?.addEventListener("click", addProductLineRow);
+  document.querySelectorAll("#ticket-items-container select, #ticket-items-container input").forEach((el) => {
+    el.addEventListener("input", updateTicketAutoTotals);
+    el.addEventListener("change", updateTicketAutoTotals);
+  });
   document.getElementById("ticket-form").addEventListener("submit", handleTicketSubmit);
 
   document.querySelectorAll(".filter-pill:not(.admin-tab-btn)").forEach((pill) => {
@@ -3259,17 +2975,6 @@ function bindEvents() {
       movementFilter = pill.getAttribute("data-filter") || "all";
       renderFilteredMovements(window.__currentUserMovements || []);
     });
-  });
-
-  window.addEventListener("online", () => {
-    showToast("Conexión recuperada. Sincronizando datos...");
-    resyncActiveSession();
-  });
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && currentUser) {
-      resyncActiveSession();
-    }
   });
 }
 
@@ -3295,8 +3000,7 @@ async function restoreSessionIfAny() {
 async function initApp() {
   bindEvents();
   setTicketDateDefault();
-  window.__ticketProducts = readLocalProducts();
-  resetTicketFormItems();
+  updateTicketAutoTotals();
   window.__catalogRewards = readLocalRewards();
   renderCatalogGrid();
   const restored = await restoreSessionIfAny();
