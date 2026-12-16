@@ -514,6 +514,7 @@
       <div class="admin-toolbar">
         <div class="filter-pills" role="group" aria-label="Vigilancia por módulo">
           <button type="button" class="filter-pill admin-tab-btn active" data-admin-tab="tickets">Tickets</button>
+          <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="products">Productos y Puntos</button>
           <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="rewards">Catálogo / Regalos</button>
           <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="redeems">Premios / Canjes</button>
           <button type="button" class="filter-pill admin-tab-btn" data-admin-tab="users">Usuarios y Roles</button>
@@ -528,6 +529,32 @@
         <p class="card-desc">Revisa los tickets de los participantes, consulta la imagen, agrega comentarios y autorízalos para acreditar los puntos.</p>
         <div id="admin-tickets-list" class="admin-items-stack">
           <p class="empty-modal-msg">Cargando tickets...</p>
+        </div>
+      </div>
+
+      <div class="card hidden" id="admin-products-panel">
+        <h3>Añadir y Gestionar Productos y Puntos</h3>
+        <p class="card-desc">Agrega productos participantes y define cuántos puntos otorgan por unidad al autorizar un ticket.</p>
+
+        <form id="admin-add-product-form" class="line-items-box" novalidate>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="product-name-input">Nombre del producto</label>
+              <input type="text" id="product-name-input" placeholder="Ej. Frasco Nutella 650 g" required />
+            </div>
+            <div class="form-group">
+              <label for="product-points-input">Puntos por unidad</label>
+              <input type="number" id="product-points-input" min="1" step="1" placeholder="Ej. 250" required />
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-sm" id="btn-save-new-product">
+            + Añadir Producto y Puntos
+          </button>
+        </form>
+
+        <div id="admin-products-list" class="admin-items-stack">
+          <p class="empty-modal-msg">Cargando productos...</p>
         </div>
       </div>
 
