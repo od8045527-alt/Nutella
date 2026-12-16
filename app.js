@@ -50,25 +50,17 @@ const LOCAL_REWARDS_KEY = "nutella_contigo_rewards_v1";
 const LOCAL_PRODUCTS_KEY = "nutella_contigo_products_v1";
 const SESSION_USER_KEY = "nutella_contigo_active_user_v1";
 
+const REJECTION_CHIPS = [
+  "Foto borrosa o ilegible",
+  "Falta folio o PDV visible",
+  "Fecha fuera de vigencia",
+  "Producto o cantidad no coincide"
+];
+
 const DEFAULT_PRODUCTS = [
-  {
-    id: "default_pr_1",
-    name: "Cubeta de 3 kg",
-    points: 900,
-    ts: 1000
-  },
-  {
-    id: "default_pr_2",
-    name: "Manga pastelera 1 kg",
-    points: 350,
-    ts: 2000
-  },
-  {
-    id: "default_pr_3",
-    name: "Dispensador térmico + Cartucho 1 kg",
-    points: 450,
-    ts: 3000
-  }
+  { id: "default_pr_1", name: "Cubeta de 3 kg", points: 900, ts: 1000 },
+  { id: "default_pr_2", name: "Manga pastelera 1 kg", points: 350, ts: 2000 },
+  { id: "default_pr_3", name: "Dispensador térmico + Cartucho 1 kg", points: 450, ts: 3000 }
 ];
 
 const DEFAULT_REWARDS = [
@@ -103,6 +95,8 @@ const DEFAULT_REWARDS = [
 
 let authMode = "login";
 let movementFilter = "all";
+let adminTicketStatusFilter = "all";
+let adminRedeemStatusFilter = "all";
 let currentUser = null;
 let pendingRedeem = null;
 let previewObjectUrl = null;
@@ -184,6 +178,25 @@ function formatMoneyMXN(val) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   })} MXN`;
+}
+
+function exportRowsToCSV(filename, headers, rows) {
+  const escapeCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csvContent = [
+    headers.map(escapeCell).join(","),
+    ...rows.map((r) => r.map(escapeCell).join(","))
+  ].join("\n");
+
+  const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`Reporte "${filename}" descargado.`);
 }
 
 function readLocalUsers() {
@@ -915,7 +928,7 @@ function getTicketStatusInfo(tk) {
   }
   if (tk.status === "rejected") {
     return {
-      label: "No autorizado / Revisar comentario",
+      label: "No autorizado (0 pts sumados)",
       badgeClass: "status-rejected",
       ptsText: "0 pts"
     };
@@ -1032,6 +1045,7 @@ function renderTicketsModalList(tickets) {
   tickets.forEach((tk, index) => {
     const item = document.createElement("div");
     item.className = "ticket-item-card";
+    const folioLabel = tk.folio ? `Folio: ${tk.folio} &bull; ` : "";
     const noteText = tk.note ? `Nota: ${tk.note}` : `Ticket #${tickets.length - index}`;
     const dateText = tk.purchaseDate || formatDateShort(tk.ts);
     const hasPhoto = Boolean(tk.photoDataUrl);
@@ -1041,7 +1055,7 @@ function renderTicketsModalList(tickets) {
     item.innerHTML = `
       <div class="ticket-item-main">
         <strong>${tk.product} &times; ${tk.quantity}</strong>
-        <div class="ticket-item-meta">PDV: ${tk.pdv} &bull; ${noteText}${totalLabel}</div>
+        <div class="ticket-item-meta">${folioLabel}PDV: ${tk.pdv} &bull; ${noteText}${totalLabel}</div>
         <div class="ticket-item-meta">${dateText ? `Fecha: ${dateText} &bull; ` : ""}Archivo: ${tk.ticketFileName || "Sin adjunto"}</div>
         <span class="status-badge ${statusInfo.badgeClass}">${statusInfo.label}</span>
         ${tk.adminComment ? `<div class="admin-comment-note"><strong>Comentario Admin:</strong> ${tk.adminComment}</div>` : ""}
@@ -1105,7 +1119,7 @@ function renderPointsViewTickets() {
     card.innerHTML = `
       <div class="admin-record-main">
         <strong>${tk.product} &times; ${tk.quantity} (${statusInfo.ptsText})</strong>
-        <div class="admin-record-meta">Fecha: ${dateStr} &bull; PDV: ${tk.pdv} &bull; Importe: ${formatMoneyMXN(tk.totalAmount || 0)}</div>
+        <div class="admin-record-meta">${tk.folio ? `Folio: ${tk.folio} &bull; ` : ""}Fecha: ${dateStr} &bull; PDV: ${tk.pdv} &bull; Importe: ${formatMoneyMXN(tk.totalAmount || 0)}</div>
         <div class="admin-record-meta">${tk.note ? `Nota de venta: ${tk.note}` : "Sin nota adicional"}</div>
         <span class="status-badge ${statusInfo.badgeClass}">
           ${statusInfo.label}
@@ -1222,6 +1236,62 @@ function renderOrdersView() {
   });
 }
 
+function getFilteredAdminTickets(allTickets) {
+  const queryText = (document.getElementById("admin-ticket-search")?.value || "").trim().toLowerCase();
+
+  return allTickets.filter((tk) => {
+    const isVer = Boolean(tk.verified);
+    const isRej = tk.status === "rejected" && !isVer;
+    const isPend = !isVer && !isRej;
+
+    if (adminTicketStatusFilter === "authorized" && !isVer) return false;
+    if (adminTicketStatusFilter === "rejected" && !isRej) return false;
+    if (adminTicketStatusFilter === "pending" && !isPend) return false;
+
+    if (queryText) {
+      const hay = [
+        tk.userName,
+        tk.email,
+        tk.userId,
+        tk.pdv,
+        tk.folio,
+        tk.product,
+        tk.note,
+        tk.adminComment
+      ].filter(Boolean).join(" ").toLowerCase();
+      if (!hay.includes(queryText)) return false;
+    }
+
+    return true;
+  });
+}
+
+function getFilteredAdminRedeems(allRedeems) {
+  const queryText = (document.getElementById("admin-redeem-search")?.value || "").trim().toLowerCase();
+
+  return allRedeems.filter((rd) => {
+    const isVer = Boolean(rd.verified);
+    if (adminRedeemStatusFilter === "verified" && !isVer) return false;
+    if (adminRedeemStatusFilter === "pending" && isVer) return false;
+
+    if (queryText) {
+      const hay = [
+        rd.rewardName,
+        rd.userName,
+        rd.email,
+        rd.userId,
+        rd.shippingAddress,
+        rd.postalCode,
+        rd.deliveryPhone,
+        rd.notes
+      ].filter(Boolean).join(" ").toLowerCase();
+      if (!hay.includes(queryText)) return false;
+    }
+
+    return true;
+  });
+}
+
 function renderAdminDashboard() {
   if (!currentUser || !isAdminUser(currentUser)) return;
 
@@ -1235,10 +1305,10 @@ function renderAdminDashboard() {
   document.getElementById("admin-kpi-tickets").textContent = String(tickets.length);
   document.getElementById("admin-kpi-redeems").textContent = String(redeems.length);
 
-  renderAdminTickets(tickets);
+  renderAdminTickets(getFilteredAdminTickets(tickets));
   renderAdminProductsList(products);
   renderAdminRewardsList(rewards);
-  renderAdminRedeems(redeems);
+  renderAdminRedeems(getFilteredAdminRedeems(redeems));
   renderAdminUsers(users);
 }
 
@@ -1822,6 +1892,7 @@ async function handleTicketSubmit(e) {
   if (!currentUser) return;
 
   const btn = document.getElementById("btn-save-ticket");
+  const folio = document.getElementById("ticket-folio")?.value.trim() || "";
   const pdv = document.getElementById("ticket-pdv").value.trim();
   const note = document.getElementById("ticket-note").value.trim();
   const ticketDate = document.getElementById("ticket-date").value;
@@ -1843,6 +1914,20 @@ async function handleTicketSubmit(e) {
     return;
   }
 
+  // Detección preventiva de posible duplicado por folio + PDV + fecha
+  if (folio) {
+    const existingList = window.__currentUserTickets || readLocalTickets(currentUser.id);
+    const possibleDup = existingList.find(
+      (t) =>
+        String(t.folio || "").trim().toLowerCase() === folio.toLowerCase() &&
+        String(t.pdv || "").trim().toLowerCase() === pdv.toLowerCase() &&
+        String(t.purchaseDate || "") === ticketDate
+    );
+    if (possibleDup) {
+      showToast(`Aviso: ya registraste el folio "${folio}" en ${pdv} (${ticketDate}).`);
+    }
+  }
+
   btn.disabled = true;
 
   try {
@@ -1862,6 +1947,7 @@ async function handleTicketSubmit(e) {
     const recordId = `tk_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
 
     const extraParts = [
+      folio ? `Folio: ${folio}` : "",
       `PDV: ${pdv}`,
       `Fecha: ${ticketDate}`,
       `Total: ${formatMoneyMXN(totalAmount)}`,
@@ -1877,6 +1963,7 @@ async function handleTicketSubmit(e) {
       email: currentUser.email,
       whatsapp: currentUser.whatsapp || "",
       profile: currentUser.profile || DEFAULT_PROFILE,
+      folio,
       pdv,
       note,
       product: mainProductLabel,
@@ -1916,6 +2003,7 @@ async function handleTicketSubmit(e) {
     applyMovementsSnapshot([movementRecord, ...(window.__currentUserMovements || [])]);
     renderSessionUI();
 
+    if (document.getElementById("ticket-folio")) document.getElementById("ticket-folio").value = "";
     document.getElementById("ticket-pdv").value = "";
     document.getElementById("ticket-note").value = "";
     clearTicketPhoto();
@@ -1925,16 +2013,19 @@ async function handleTicketSubmit(e) {
 
     if (db) {
       try {
-        const { photoDataUrl: _dropTicketPhoto, ...cloudTicket } = ticketRecord;
-        const { photoDataUrl: _dropMovePhoto, ...cloudMove } = movementRecord;
+        const cloudPhoto = photoDataUrl && photoDataUrl.length < 360000 ? photoDataUrl : "";
+        const { photoDataUrl: _dropTicketPhoto, ...cloudTicketBase } = ticketRecord;
+        const { photoDataUrl: _dropMovePhoto, ...cloudMoveBase } = movementRecord;
 
         await setDoc(doc(db, "tickets", recordId), {
-          ...cloudTicket,
+          ...cloudTicketBase,
+          photoDataUrl: cloudPhoto,
           createdAt: serverTimestamp()
         });
 
         await setDoc(doc(db, "movements", movementRecord.id), {
-          ...cloudMove,
+          ...cloudMoveBase,
+          photoDataUrl: cloudPhoto,
           createdAt: serverTimestamp()
         });
       } catch (cloudErr) {
@@ -2094,21 +2185,27 @@ async function handleRedeemSubmit(e) {
   }
 }
 
-async function updateTicketAdminDecision(ticket, { approve, comment }) {
+async function updateTicketAdminDecision(ticket, { approve, comment, customPoints }) {
   if (!currentUser || !isAdminUser(currentUser) || !ticket) return;
 
   const targetUserId = ticket.userId || currentUser.id;
   const cleanComment = (comment || "").trim();
+  const parsedCustomPts = Number.isFinite(Number(customPoints)) && Number(customPoints) >= 0
+    ? Math.round(Number(customPoints))
+    : Number(ticket.pointsEarned || 0);
+
   const shouldCreditNow = approve && !ticket.pointsCredited;
-  const ptsToCredit = shouldCreditNow ? Number(ticket.pointsEarned || 0) : 0;
+  const ptsToCredit = shouldCreditNow ? parsedCustomPts : 0;
 
   const nextVerified = approve ? true : Boolean(ticket.verified);
   const nextStatus = approve ? "authorized" : (ticket.verified ? "authorized" : "rejected");
+  const nextPtsEarned = !ticket.pointsCredited ? parsedCustomPts : Number(ticket.pointsEarned || 0);
 
   window.__adminTickets = (window.__adminTickets || []).map((item) =>
     (item.id && ticket.id && item.id === ticket.id) || (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
       ? {
           ...item,
+          pointsEarned: nextPtsEarned,
           verified: nextVerified,
           status: nextStatus,
           adminComment: cleanComment,
@@ -2127,6 +2224,7 @@ async function updateTicketAdminDecision(ticket, { approve, comment }) {
     (item.id && ticket.id && item.id === ticket.id) || (item.ts && ticket.ts && item.ts === ticket.ts && item.product === ticket.product)
       ? {
           ...item,
+          pointsEarned: nextPtsEarned,
           verified: nextVerified,
           status: nextStatus,
           adminComment: cleanComment,
@@ -2146,6 +2244,7 @@ async function updateTicketAdminDecision(ticket, { approve, comment }) {
       const commentSuffix = cleanComment ? ` • Comentario Admin: ${cleanComment}` : "";
       return {
         ...mv,
+        pointsDelta: nextPtsEarned,
         credited: approve ? true : Boolean(mv.credited),
         adminComment: cleanComment,
         subtitle: `${baseSub}${statusSuffix}${commentSuffix}`
@@ -2163,6 +2262,7 @@ async function updateTicketAdminDecision(ticket, { approve, comment }) {
   if (db && ticket.id && !String(ticket.id).startsWith("local_")) {
     try {
       await updateDoc(doc(db, "tickets", ticket.id), {
+        pointsEarned: nextPtsEarned,
         verified: nextVerified,
         status: nextStatus,
         adminComment: cleanComment,
@@ -2180,6 +2280,7 @@ async function updateTicketAdminDecision(ticket, { approve, comment }) {
         const statusSuffix = approve ? " • Estatus: Autorizado" : " • Estatus: No autorizado";
         const commentSuffix = cleanComment ? ` • Comentario Admin: ${cleanComment}` : "";
         await updateDoc(d.ref, {
+          pointsDelta: nextPtsEarned,
           credited: approve ? true : Boolean(mvData.credited),
           adminComment: cleanComment,
           subtitle: `${baseSub}${statusSuffix}${commentSuffix}`
@@ -2191,7 +2292,7 @@ async function updateTicketAdminDecision(ticket, { approve, comment }) {
   }
 
   if (approve) {
-    showToast(`Ticket "${ticket.product}" autorizado y +${Number(ticket.pointsEarned || 0).toLocaleString()} pts acreditados.`);
+    showToast(`Ticket "${ticket.product}" autorizado y +${nextPtsEarned.toLocaleString()} pts acreditados.`);
   } else {
     showToast(`Comentario guardado en "${ticket.product}".`);
   }
@@ -2305,6 +2406,36 @@ async function handleAddProductSubmit(e) {
   } finally {
     btn.disabled = false;
   }
+}
+
+async function updateProductPointsAdmin(product, nextPointsRaw) {
+  if (!currentUser || !isAdminUser(currentUser) || !product) return;
+  const nextPoints = parseInt(nextPointsRaw || "0", 10);
+  if (!nextPoints || nextPoints <= 0) {
+    showToast("Ingresa un puntaje válido mayor a 0.");
+    return;
+  }
+
+  const updated = getActiveProducts().map((p) =>
+    p.id === product.id ? { ...p, points: nextPoints } : p
+  );
+  window.__catalogProducts = updated;
+  writeLocalProducts(updated);
+  refreshTicketProductSelects();
+  renderAdminProductsList(updated);
+
+  if (db && product.id && !String(product.id).startsWith("default_")) {
+    try {
+      await updateDoc(doc(db, "products", product.id), {
+        points: nextPoints,
+        updatedAt: serverTimestamp()
+      });
+    } catch (e) {
+      console.warn("Error actualizando puntos del producto en Firestore:", e?.code || e);
+    }
+  }
+
+  showToast(`Puntos de "${product.name}" actualizados a +${nextPoints.toLocaleString()} pts.`);
 }
 
 async function deleteProductAdmin(product) {
@@ -2579,7 +2710,7 @@ function renderAdminTickets(tickets) {
   if (!container) return;
 
   if (!tickets.length) {
-    container.innerHTML = '<p class="empty-modal-msg">No hay tickets registrados.</p>';
+    container.innerHTML = '<p class="empty-modal-msg">No hay tickets que coincidan con el filtro.</p>';
     return;
   }
 
@@ -2590,21 +2721,28 @@ function renderAdminTickets(tickets) {
     const isVer = Boolean(tk.verified);
     const isRej = tk.status === "rejected" && !isVer;
     const dateStr = tk.purchaseDate || formatDateShort(tk.ts);
+    const ptsVal = Number(tk.pointsEarned || 0);
+
+    const chipsHTML = REJECTION_CHIPS.map(
+      (txt) => `<button type="button" class="quick-chip js-reason-chip" data-reason="${txt.replace(/"/g, "&quot;")}">${txt}</button>`
+    ).join("");
 
     card.innerHTML = `
       <div class="admin-record-main">
-        <strong>${tk.product} &times; ${tk.quantity} (+${Number(tk.pointsEarned || 0).toLocaleString()} pts)</strong>
-        <div class="admin-record-meta">Usuario: ${tk.userName || tk.email || tk.userId} &bull; PDV: ${tk.pdv}${dateStr ? ` &bull; ${dateStr}` : ""} &bull; Total: ${formatMoneyMXN(tk.totalAmount || 0)}</div>
+        <strong>${tk.product} &times; ${tk.quantity} (+${ptsVal.toLocaleString()} pts)</strong>
+        <div class="admin-record-meta">${tk.folio ? `Folio: ${tk.folio} &bull; ` : ""}Usuario: ${tk.userName || tk.email || tk.userId} &bull; PDV: ${tk.pdv}${dateStr ? ` &bull; ${dateStr}` : ""} &bull; Total: ${formatMoneyMXN(tk.totalAmount || 0)}</div>
         <div class="admin-record-meta">${tk.note ? `Nota: ${tk.note} &bull; ` : ""}Archivo: ${tk.ticketFileName || "Sin foto"}</div>
         <span class="status-badge ${isVer ? "status-verified" : isRej ? "status-rejected" : "status-pending"}">
           ${isVer ? "Autorizado y puntos sumados" : isRej ? "No autorizado" : "Pendiente de autorización"}
         </span>
         <div class="admin-comment-box">
+          <input type="number" min="0" step="1" class="admin-pts-input js-admin-tk-pts" title="Puntos a acreditar" value="${ptsVal}" ${tk.pointsCredited ? "disabled" : ""} />
           <input type="text" class="admin-comment-input js-admin-tk-comment" placeholder="Escribe un comentario para el participante..." value="${(tk.adminComment || "").replace(/"/g, "&quot;")}" />
           <button type="button" class="btn btn-outline btn-sm js-admin-tk-save-comment">
             ${isVer ? "Guardar comentario" : "Rechazar / Comentar"}
           </button>
         </div>
+        <div class="quick-chips-row">${chipsHTML}</div>
       </div>
       <div class="admin-record-actions">
         <button type="button" class="btn-view-photo js-admin-tk-photo">Ver foto</button>
@@ -2618,6 +2756,16 @@ function renderAdminTickets(tickets) {
     `;
 
     const commentInput = card.querySelector(".js-admin-tk-comment");
+    const ptsInput = card.querySelector(".js-admin-tk-pts");
+
+    card.querySelectorAll(".js-reason-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        if (commentInput) {
+          commentInput.value = chip.getAttribute("data-reason") || "";
+          commentInput.focus();
+        }
+      });
+    });
 
     card.querySelector(".js-admin-tk-photo")?.addEventListener("click", () => {
       openPhotoModal({
@@ -2629,11 +2777,19 @@ function renderAdminTickets(tickets) {
     });
 
     card.querySelector(".js-admin-tk-verify")?.addEventListener("click", () => {
-      updateTicketAdminDecision(tk, { approve: true, comment: commentInput?.value || "" });
+      updateTicketAdminDecision(tk, {
+        approve: true,
+        comment: commentInput?.value || "",
+        customPoints: ptsInput?.value
+      });
     });
 
     card.querySelector(".js-admin-tk-save-comment")?.addEventListener("click", () => {
-      updateTicketAdminDecision(tk, { approve: false, comment: commentInput?.value || "" });
+      updateTicketAdminDecision(tk, {
+        approve: false,
+        comment: commentInput?.value || "",
+        customPoints: ptsInput?.value
+      });
     });
 
     card.querySelector(".js-admin-tk-delete")?.addEventListener("click", () => deleteTicketAdmin(tk));
@@ -2663,12 +2819,18 @@ function renderAdminProductsList(productsList) {
         <div class="admin-record-meta">Disponible en el registro de tickets para los participantes</div>
       </div>
       <div class="admin-record-actions">
+        <input type="number" min="1" step="1" class="admin-pts-input js-admin-pr-pts" value="${pts}" aria-label="Puntos del producto" />
+        <button type="button" class="btn btn-outline btn-sm js-admin-pr-save">Guardar pts</button>
         <button type="button" class="btn btn-danger-outline btn-sm js-admin-pr-delete">
           Eliminar producto
         </button>
       </div>
     `;
 
+    const ptsInput = card.querySelector(".js-admin-pr-pts");
+    card.querySelector(".js-admin-pr-save")?.addEventListener("click", () => {
+      updateProductPointsAdmin(pr, ptsInput?.value);
+    });
     card.querySelector(".js-admin-pr-delete")?.addEventListener("click", () => deleteProductAdmin(pr));
     container.appendChild(card);
   });
@@ -2712,7 +2874,7 @@ function renderAdminRedeems(redeems) {
   if (!container) return;
 
   if (!redeems.length) {
-    container.innerHTML = '<p class="empty-modal-msg">No hay canjes o premios registrados.</p>';
+    container.innerHTML = '<p class="empty-modal-msg">No hay canjes que coincidan con el filtro.</p>';
     return;
   }
 
@@ -2904,15 +3066,18 @@ function renderFilteredMovements(rows) {
     li.className = "history-item";
     const delta = Number(item.pointsDelta || 0);
     const isSpent = item.type === "spent" || delta < 0;
+    const isRejected = !isSpent && item.credited === false && String(item.subtitle || "").includes("No autorizado");
     const isCredited = isSpent || item.credited === true;
     const hasPhoto = Boolean(item.photoDataUrl);
 
-    const ptsClass = isSpent ? "pts-minus" : isCredited ? "pts-plus" : "pts-pending";
+    const ptsClass = isSpent || isRejected ? "pts-minus" : isCredited ? "pts-plus" : "pts-pending";
     const ptsLabel = isSpent
       ? `${delta.toLocaleString()} pts`
-      : isCredited
-        ? `+${Math.abs(delta).toLocaleString()} pts`
-        : `+${Math.abs(delta).toLocaleString()} pts (pendiente)`;
+      : isRejected
+        ? "0 pts (no autorizado)"
+        : isCredited
+          ? `+${Math.abs(delta).toLocaleString()} pts`
+          : `+${Math.abs(delta).toLocaleString()} pts (pendiente)`;
 
     li.innerHTML = `
       <div class="history-main">
@@ -3034,8 +3199,10 @@ function renderSessionUI() {
   const firstName = (currentUser.name || "Usuario").split(" ")[0];
   const pts = Number(currentUser.points || 0);
   const lvl = calculateLevel(pts);
-  const nextGoal = pts < 2500 ? 2500 : pts < 4000 ? 4000 : pts < 10000 ? 10000 : 15000;
-  const pct = Math.min(100, Math.round((pts / nextGoal) * 100));
+  const rewards = getActiveRewards();
+  const nextReward = rewards.find((r) => Number(r.cost || 0) > pts);
+  const nextGoal = nextReward ? Number(nextReward.cost || 0) : (rewards.length ? Number(rewards[rewards.length - 1].cost || 2500) : 2500);
+  const pct = Math.min(100, Math.round((pts / Math.max(1, nextGoal)) * 100));
 
   document.getElementById("admin-greeting").textContent = `Centro de Vigilancia • ${firstName}`;
   document.getElementById("admin-subinfo").textContent = `${currentUser.email} • Perfil Admin activo`;
@@ -3060,9 +3227,6 @@ function renderSessionUI() {
   if (ptsViewTotal) ptsViewTotal.textContent = `${pts.toLocaleString()} pts`;
   if (ptsViewLevel) ptsViewLevel.textContent = lvl;
   if (ptsViewBar) ptsViewBar.style.width = `${pct}%`;
-
-  const rewards = getActiveRewards();
-  const nextReward = rewards.find((r) => Number(r.cost || 0) > pts);
 
   if (ptsViewGoal) {
     if (nextReward) {
@@ -3139,6 +3303,86 @@ function bindEvents() {
       document.getElementById("admin-users-panel").classList.toggle("hidden", tab !== "users");
     });
   });
+
+  document.querySelectorAll(".js-admin-tk-filter").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".js-admin-tk-filter").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      adminTicketStatusFilter = btn.getAttribute("data-status") || "all";
+      renderAdminDashboard();
+    });
+  });
+
+  document.querySelectorAll(".js-admin-rd-filter").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".js-admin-rd-filter").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      adminRedeemStatusFilter = btn.getAttribute("data-status") || "all";
+      renderAdminDashboard();
+    });
+  });
+
+  document.getElementById("admin-ticket-search")?.addEventListener("input", renderAdminDashboard);
+  document.getElementById("admin-redeem-search")?.addEventListener("input", renderAdminDashboard);
+
+  document.getElementById("btn-export-tickets-csv")?.addEventListener("click", () => {
+    const tks = window.__adminTickets || readAllLocalTickets();
+    exportRowsToCSV(
+      "nutella_tickets.csv",
+      ["Fecha", "Folio", "Usuario", "Correo", "PDV", "Producto", "Cantidad", "Importe MXN", "Puntos", "Estatus", "Comentario Admin"],
+      tks.map((t) => [
+        t.purchaseDate || formatDateShort(t.ts),
+        t.folio || "",
+        t.userName || "",
+        t.email || "",
+        t.pdv || "",
+        t.product || "",
+        t.quantity || 0,
+        t.totalAmount || 0,
+        t.pointsEarned || 0,
+        t.verified ? "Autorizado" : (t.status === "rejected" ? "No autorizado" : "Pendiente"),
+        t.adminComment || ""
+      ])
+    );
+  });
+
+  document.getElementById("btn-export-redeems-csv")?.addEventListener("click", () => {
+    const rds = window.__adminRedeems || readAllLocalRedeems();
+    exportRowsToCSV(
+      "nutella_canjes.csv",
+      ["Fecha", "Usuario", "Correo", "Premio", "Puntos descontados", "Dirección", "CP", "Teléfono", "Notas", "Estatus"],
+      rds.map((r) => [
+        formatDateShort(r.ts),
+        r.userName || "",
+        r.email || "",
+        r.rewardName || "",
+        r.pointsSpent || 0,
+        r.shippingAddress || "",
+        r.postalCode || "",
+        r.deliveryPhone || r.whatsapp || "",
+        r.notes || "",
+        r.verified ? "Verificado / En envío" : "Solicitado"
+      ])
+    );
+  });
+
+  document.getElementById("btn-export-users-csv")?.addEventListener("click", () => {
+    const us = window.__adminUsers || Object.values(readLocalUsers());
+    exportRowsToCSV(
+      "nutella_usuarios.csv",
+      ["Nombre", "Correo", "WhatsApp", "Rol", "Puntos", "Nivel", "Dirección"],
+      us.map((u) => [
+        u.name || "",
+        u.email || "",
+        u.whatsapp || "",
+        u.profile || DEFAULT_PROFILE,
+        u.points || 0,
+        u.level || calculateLevel(Number(u.points || 0)),
+        u.address || ""
+      ])
+    );
+  });
+
   document.getElementById("btn-admin-refresh").addEventListener("click", loadAdminData);
   document.getElementById("admin-add-product-form")?.addEventListener("submit", handleAddProductSubmit);
   document.getElementById("admin-add-reward-form")?.addEventListener("submit", handleAddRewardSubmit);
@@ -3187,9 +3431,9 @@ function bindEvents() {
   });
   document.getElementById("ticket-form").addEventListener("submit", handleTicketSubmit);
 
-  document.querySelectorAll(".filter-pill:not(.admin-tab-btn)").forEach((pill) => {
+  document.querySelectorAll(".filter-pill:not(.admin-tab-btn):not(.js-admin-tk-filter):not(.js-admin-rd-filter)").forEach((pill) => {
     pill.addEventListener("click", () => {
-      document.querySelectorAll(".filter-pill:not(.admin-tab-btn)").forEach((p) => p.classList.remove("active"));
+      document.querySelectorAll(".filter-pill:not(.admin-tab-btn):not(.js-admin-tk-filter):not(.js-admin-rd-filter)").forEach((p) => p.classList.remove("active"));
       pill.classList.add("active");
       movementFilter = pill.getAttribute("data-filter") || "all";
       renderFilteredMovements(window.__currentUserMovements || []);
